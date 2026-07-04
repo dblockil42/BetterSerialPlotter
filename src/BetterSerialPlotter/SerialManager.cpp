@@ -122,8 +122,7 @@ void SerialManager::reset_read(){
     std::lock_guard<std::mutex> lock(mtx);
     curr_line_buff.clear();                              
     gui->PrintBuffer.clear();
-    gui->get_all_data().clear();       
-    gui->get_mutexed_all_data().clear();
+    gui->data_manager.clear();
     
     read_once = false;
 }

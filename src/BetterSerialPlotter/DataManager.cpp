@@ -21,8 +21,6 @@ ImVec4 DataManager::get_color(char identifier) const {
 
 std::vector<ScrollingData>& DataManager::get_all_data() { return all_data; }
 const std::vector<ScrollingData>& DataManager::get_all_data() const { return all_data; }
-std::vector<ScrollingData>& DataManager::get_mutexed_all_data() { return mutexed_all_data; }
-
 std::unordered_map<char, DataInfo>& DataManager::get_all_data_info() { return all_data_info; }
 const std::unordered_map<char, DataInfo>& DataManager::get_all_data_info() const { return all_data_info; }
 

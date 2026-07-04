@@ -76,7 +76,6 @@ public:
     std::string get_name(char identifier);
     ImVec4 get_color(char identifier);
     std::vector<ScrollingData>& get_all_data();
-    std::vector<ScrollingData>& get_mutexed_all_data();
     std::unordered_map<char,DataInfo>& get_all_data_info();
 
     void serialize();

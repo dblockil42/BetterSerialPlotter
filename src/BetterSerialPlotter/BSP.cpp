@@ -120,10 +120,6 @@ std::vector<ScrollingData>& BSP::get_all_data(){
     return data_manager.get_all_data();
 }
 
-std::vector<ScrollingData>& BSP::get_mutexed_all_data(){
-    return data_manager.get_mutexed_all_data();
-}
-
 std::unordered_map<char,DataInfo>& BSP::get_all_data_info(){
     return data_manager.get_all_data_info();
 }
