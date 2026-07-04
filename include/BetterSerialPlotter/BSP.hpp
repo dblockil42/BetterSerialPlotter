@@ -8,6 +8,7 @@
 #include <BetterSerialPlotter/PlotMonitor.hpp>
 #include <BetterSerialPlotter/SerialMonitor.hpp>
 #include <BetterSerialPlotter/Utility.hpp>
+#include <BetterSerialPlotter/DataManager.hpp>
 #include <Mahi/Util/Templates/RingBuffer.hpp>
 #include <Mahi/Util/Timing/Clock.hpp>
 #include <mutex>
@@ -30,16 +31,7 @@ public:
 
     ImGuiIO io;
 
-    // all_data[0] contains the full vector for variable 0
-    // all_data[1] contains the full vector for variable 1
-    // ...etc
-    std::vector<ScrollingData> all_data;
-    std::vector<ScrollingData> mutexed_all_data;
-
-    // std::vector<std::string> data_names;
-    // std::vector<ImVec4> data_colors;
-
-    std::unordered_map<char,DataInfo> all_data_info;
+    DataManager data_manager;
     
     // HANDLE hSerial;
 
@@ -75,6 +67,7 @@ public:
     BSP(/* args */);
     ~BSP();
     void update();
+    float get_current_time() const;
     /// returns an optional reference wrapper to a scrolling data object. This returns the data corresponding to the requested identifier if available, or nullopt otherwise
     std::optional<std::reference_wrapper<ScrollingData>> get_data(char identifier);
     /// appends the vector of current data to the current data set. Need to make sure that this is working for any size of data
@@ -82,6 +75,9 @@ public:
 
     std::string get_name(char identifier);
     ImVec4 get_color(char identifier);
+    std::vector<ScrollingData>& get_all_data();
+    std::vector<ScrollingData>& get_mutexed_all_data();
+    std::unordered_map<char,DataInfo>& get_all_data_info();
 
     void serialize();
     void deserialize();

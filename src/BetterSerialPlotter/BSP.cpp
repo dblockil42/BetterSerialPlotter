@@ -40,7 +40,7 @@ void BSP::window_resize_handler(int width, int height) {
 void BSP::update(){
     if(serial_manager.serial_status){
         std::lock_guard<std::mutex> lock(serial_manager.mtx);
-        all_data = mutexed_all_data;
+        data_manager.sync();
     }
 
     constexpr ImGuiWindowFlags padding_flag = ImGuiWindowFlags_AlwaysUseWindowPadding | ImGuiWindowFlags_NoTitleBar;
@@ -98,55 +98,34 @@ void BSP::update(){
     // std::cout << "end update\n";
 }
 
-void BSP::append_all_data(std::vector<float> curr_data){    
-    // std::cout << "begin append\n";
-    std::lock_guard<std::mutex> lock(serial_manager.mtx);
-
-    auto old_size = mutexed_all_data.size();
-    if (old_size != curr_data.size()){
-        if (old_size < curr_data.size()){
-            for (int i = old_size; i < curr_data.size(); i++){
-                mutexed_all_data.emplace_back();
-                mutexed_all_data[i].identifier = old_size+i;
-                if (all_data_info.find(mutexed_all_data[i].identifier) == all_data_info.end()){
-                    all_data_info[mutexed_all_data[i].identifier].set_name("data " + std::to_string(i));
-                    all_data_info[mutexed_all_data[i].identifier].color = plot_colors[i%plot_colors.size()];
-                }
-            }
-        }
-        else{
-            for (auto i = old_size-1; i > old_size - curr_data.size(); i--){
-                mutexed_all_data.erase(mutexed_all_data.begin()+i);
-            }
-        }
-    }
-    
-    float curr_time = static_cast<float>(program_clock.get_elapsed_time().as_seconds());
-    
-    for (auto i = 0; i < curr_data.size(); i++){
-        mutexed_all_data[i].AddPoint(curr_time, curr_data[i]);
-    }
-    // std::cout << "end append\n";
+void BSP::append_all_data(std::vector<float> curr_data){
+    data_manager.append_data(curr_data, 
+        static_cast<float>(program_clock.get_elapsed_time().as_seconds()), 
+        plot_colors);
 }
 
 std::optional<std::reference_wrapper<ScrollingData>> BSP::get_data(char identifier){
-    for (auto &data : all_data){
-        if (data.identifier == identifier){
-            return data;
-        }
-    }
-
-    return std::nullopt; //ScrollingData();
+    return data_manager.get_data(identifier);
 }
 
 std::string BSP::get_name(char identifier){
-    auto found_it = all_data_info.find(identifier);
-    return (found_it != all_data_info.end()) ? found_it->second.name : "";
+    return data_manager.get_name(identifier);
 }
 
 ImVec4 BSP::get_color(char identifier){
-    auto found_it = all_data_info.find(identifier);
-    return (found_it != all_data_info.end()) ? found_it->second.color : ImVec4(0.0f, 0.0f, 0.0f, 1.0f);
+    return data_manager.get_color(identifier);
+}
+
+std::vector<ScrollingData>& BSP::get_all_data(){
+    return data_manager.get_all_data();
+}
+
+std::vector<ScrollingData>& BSP::get_mutexed_all_data(){
+    return data_manager.get_mutexed_all_data();
+}
+
+std::unordered_map<char,DataInfo>& BSP::get_all_data_info(){
+    return data_manager.get_all_data_info();
 }
 
 void BSP::serialize(){
@@ -199,9 +178,8 @@ void BSP::complete_deserialize(){
 
     ifile.close();
 
-    all_data = bsp_data.all_data;
-    mutexed_all_data = all_data;
-    all_data_info = bsp_data.all_data_info;
+    data_manager.replace_all(bsp_data.all_data);
+    data_manager.replace_info(bsp_data.all_data_info);
 
     plot_monitor = bsp_data.plot_monitor;
     plot_monitor.gui = this;
@@ -221,6 +199,10 @@ void BSP::complete_deserialize(){
 
     program_clock.restart();
     std::cout << "done deserializing";
+}
+
+float BSP::get_current_time() const {
+    return static_cast<float>(program_clock.get_elapsed_time().as_seconds());
 }
 
 } // namespace bsp

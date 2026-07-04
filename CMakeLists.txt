@@ -47,6 +47,7 @@ set(SRC_BSP
     ${CMAKE_SOURCE_DIR}/src/BetterSerialPlotter/BSP.cpp
     ${CMAKE_SOURCE_DIR}/src/BetterSerialPlotter/Plot.cpp
     ${CMAKE_SOURCE_DIR}/src/BetterSerialPlotter/Widget.cpp
+    ${CMAKE_SOURCE_DIR}/src/BetterSerialPlotter/DataManager.cpp
     ${CMAKE_SOURCE_DIR}/src/BetterSerialPlotter/DataPanel.cpp
     ${CMAKE_SOURCE_DIR}/src/BetterSerialPlotter/SerialManager.cpp
     ${CMAKE_SOURCE_DIR}/src/BetterSerialPlotter/PlotMonitor.cpp

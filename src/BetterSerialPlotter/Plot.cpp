@@ -118,7 +118,7 @@ void Plot::make_plot(float time, int plot_num){
         if (ImGui::BeginDragDropTarget()) {
             if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload("DND_PLOT")) {
                 int i = *(int*)payload->Data;
-                add_identifier(plot_monitor->gui->all_data[i].identifier);
+                add_identifier(plot_monitor->gui->get_all_data()[i].identifier);
             }
             ImGui::EndDragDropTarget();
         }
@@ -126,7 +126,7 @@ void Plot::make_plot(float time, int plot_num){
             if (ImPlot::BeginDragDropTargetY(y)) {
                 if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload("DND_PLOT")) {
                     int i = *(int*)payload->Data;
-                    add_identifier(plot_monitor->gui->all_data[i].identifier, y);                    
+                    add_identifier(plot_monitor->gui->get_all_data()[i].identifier, y);                    
                 }
                 ImPlot::EndDragDropTarget();
             }
@@ -135,7 +135,7 @@ void Plot::make_plot(float time, int plot_num){
             if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload("DND_PLOT")) {
                 int i = *(int*)payload->Data;
                 other_x_axis = true;
-                x_axis = plot_monitor->gui->all_data[i].identifier;
+                x_axis = plot_monitor->gui->get_all_data()[i].identifier;
             }
             ImPlot::EndDragDropTarget();
         }
@@ -168,20 +168,20 @@ void Plot::make_plot(float time, int plot_num){
         if(ImGui::BeginPopup("##BSPPlotContext")){
             // add data to plot
             if ((ImGui::BeginMenu("Add Data"))){
-                for (auto i = 0; i < plot_monitor->gui->all_data.size(); i++){
-                    ImPlot::ItemIcon(plot_monitor->gui->get_color(plot_monitor->gui->all_data[i].identifier)); ImGui::SameLine();
-                    if(ImGui::BeginMenu(plot_monitor->gui->get_name(plot_monitor->gui->all_data[i].identifier).c_str())){
+                for (auto i = 0; i < plot_monitor->gui->get_all_data().size(); i++){
+                    ImPlot::ItemIcon(plot_monitor->gui->get_color(plot_monitor->gui->get_all_data()[i].identifier)); ImGui::SameLine();
+                    if(ImGui::BeginMenu(plot_monitor->gui->get_name(plot_monitor->gui->get_all_data()[i].identifier).c_str())){
                         // add based on y axis
                         for (auto y = 0; y < 2; y++){
                             char menu_item_name[10];
                             sprintf(menu_item_name, "Y-Axis %i", y);
                             if(ImGui::MenuItem(menu_item_name)){
-                                add_identifier(plot_monitor->gui->all_data[i].identifier,y);
+                                add_identifier(plot_monitor->gui->get_all_data()[i].identifier,y);
                             }
                         }
                         // add to x axis
                         if(ImGui::MenuItem("X-Axis")){
-                            x_axis = plot_monitor->gui->all_data[i].identifier;
+                            x_axis = plot_monitor->gui->get_all_data()[i].identifier;
                             other_x_axis = true;
                         }
                         ImGui::EndMenu();

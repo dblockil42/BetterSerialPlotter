@@ -14,22 +14,22 @@ void DataPanel::render(){
     ImGui::Separator();
     if (ImGui::BeginTable("data_table", 2, ImGuiTableFlags_Resizable)) {
         if(gui->serial_manager.baud_status){
-            for (int i = 0; i < gui->all_data.size(); ++i) {
-                if(!gui->all_data[i].Data.empty()){
+            for (int i = 0; i < gui->get_all_data().size(); ++i) {
+                if(!gui->get_all_data()[i].Data.empty()){
                     ImGui::TableNextRow();
                     ImGui::TableNextColumn();
-                    ImPlot::ItemIcon(gui->get_color(gui->all_data[i].identifier)); ImGui::SameLine();
-                    ImGui::Selectable((gui->get_name(gui->all_data[i].identifier) + "##" + std::to_string(i)).c_str(), false, ImGuiSelectableFlags_SpanAllColumns);
+                    ImPlot::ItemIcon(gui->get_color(gui->get_all_data()[i].identifier)); ImGui::SameLine();
+                    ImGui::Selectable((gui->get_name(gui->get_all_data()[i].identifier) + "##" + std::to_string(i)).c_str(), false, ImGuiSelectableFlags_SpanAllColumns);
                     if (ImGui::BeginDragDropSource(ImGuiDragDropFlags_AcceptBeforeDelivery)) {
                         ImGui::SetDragDropPayload("DND_PLOT", &i, sizeof(int));
-                        ImGui::TextUnformatted(gui->get_name(gui->all_data[i].identifier).c_str());
+                        ImGui::TextUnformatted(gui->get_name(gui->get_all_data()[i].identifier).c_str());
                         ImGui::EndDragDropSource();
                     }
                     if (ImGui::BeginPopupContextItem()){
                         static char name[24];
                         if(i != editing_num){
                             editing_num = i;
-                            strcpy(name,gui->get_name(gui->all_data[i].identifier).c_str());
+                            strcpy(name,gui->get_name(gui->get_all_data()[i].identifier).c_str());
                         }
                         ImGui::Text("Edit name:");
                         ImGui::SameLine();
@@ -38,11 +38,11 @@ void DataPanel::render(){
                         ImGui::PopItemWidth();
                         ImGui::Text("Edit color:");
                         ImGui::SameLine();
-                        ImGui::ColorEdit4("##Color", (float*)&gui->all_data_info[gui->all_data[i].identifier].color, ImGuiColorEditFlags_NoInputs | ImGuiColorEditFlags_NoLabel);
+                        ImGui::ColorEdit4("##Color", (float*)&gui->get_all_data_info()[gui->get_all_data()[i].identifier].color, ImGuiColorEditFlags_NoInputs | ImGuiColorEditFlags_NoLabel);
                         ImGui::Text("Plots Active:");
                         ImGui::Separator();
                         for (auto &plot : gui->plot_monitor.all_plots){
-                            auto curr_identifier = gui->all_data[i].identifier;
+                            auto curr_identifier = gui->get_all_data()[i].identifier;
                             if(ImGui::BeginMenu(plot.name.c_str())){
                                 for (auto y = 0; y < 2; y++){
                                     char menu_item_name[10];
@@ -70,14 +70,14 @@ void DataPanel::render(){
                         }
                         
                         if (ImGui::Button("Save") || (ImGui::IsKeyPressed(257)) || (ImGui::IsKeyPressed(335))){ // would change for mac/linux
-                            gui->all_data_info[gui->all_data[i].identifier].set_name(name);
+                            gui->get_all_data_info()[gui->get_all_data()[i].identifier].set_name(name);
                             ImGui::CloseCurrentPopup();
                         }
                         ImGui::EndPopup();
                     }
                     ImGui::TableNextColumn();
                     char buff[16];
-                    sprintf(buff, "%4.3f", gui->all_data[i].get_back().y);
+                    sprintf(buff, "%4.3f", gui->get_all_data()[i].get_back().y);
                     ImGui::Text(buff);
                 }
             }

@@ -14,10 +14,10 @@ namespace bsp{
 /// serialization.
 struct BSPData{
     BSPData(BSP* bsp):
-        all_data(bsp->all_data),
+        all_data(bsp->get_all_data()),
         serial_manager(bsp->serial_manager),
         plot_monitor(bsp->plot_monitor),
-        all_data_info(bsp->all_data_info)
+        all_data_info(bsp->get_all_data_info())
         {
             // std::cout << "BSP non-default: " << serial_manager.comport_num << std::endl;
         }

@@ -41,7 +41,7 @@ void PlotMonitor::render(){
 }
 
 void PlotMonitor::plot_all_data(){
-    for (const auto &i : gui->all_data){
+    for (const auto &i : gui->get_all_data()){
         all_plots[0].add_identifier(i.identifier);
     }
 }
@@ -50,15 +50,15 @@ void PlotMonitor::export_data(){
     std::string filepath;
     auto result = mahi::gui::save_dialog(filepath, {{"CSV", "csv"}}, "", "data.csv");
     if (result == mahi::gui::DialogResult::DialogOkay){
-        auto num_datas = gui->all_data.size();
+        auto num_datas = gui->get_all_data().size();
 
         if (num_datas == 0){
             std::cout << "no data to export";
             return;
         }
 
-        auto num_samples = gui->all_data[0].Data.size();
-        auto offset = gui->all_data[0].Offset;
+        auto num_samples = gui->get_all_data()[0].Data.size();
+        auto offset = gui->get_all_data()[0].Offset;
 
         mahi::util::print("Path: {}",filepath);
         
@@ -69,7 +69,7 @@ void PlotMonitor::export_data(){
 
         // add the names as headers for the csv file
         headers.push_back("Program Time [s]");
-        for (const auto &data : gui->all_data){
+        for (const auto &data : gui->get_all_data()){
             headers.push_back(gui->get_name(data.identifier));
         }
         
@@ -77,8 +77,8 @@ void PlotMonitor::export_data(){
         for (auto i = 0; i < num_samples; i++){
             std::vector<double> row;
             row.reserve(num_datas+1);
-            row.push_back(gui->all_data[0].Data[(i + offset)%num_samples].x);
-            for (const auto &data : gui->all_data){           
+            row.push_back(gui->get_all_data()[0].Data[(i + offset)%num_samples].x);
+            for (const auto &data : gui->get_all_data()){           
                 row.push_back(data.Data[(i + offset)%num_samples].y);
             }
             all_rows.push_back(row);
