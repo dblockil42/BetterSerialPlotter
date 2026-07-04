@@ -61,7 +61,7 @@ void Plot::make_plot(float time, int plot_num){
             ImPlot::SetNextPlotLimitsX(x_min, x_max, ImGuiCond_Always);
         }
         // set y_axis limits if autoscaled
-        if (autoscale && get_data(y_axis.begin()->first) != std::nullopt){
+        if (autoscale){
             // vectors which contain min and max for y axis 0 and y axis 1
             std::vector<float> y_min = {0.0f,0.0f};
             std::vector<float> y_max = {1.0f,1.0f};
@@ -69,11 +69,14 @@ void Plot::make_plot(float time, int plot_num){
 
             // go through each of the variables for the plot
             for (auto it = y_axis.begin(); it != y_axis.end(); it++){
+                auto data_opt = get_data(it->first);
+                if (data_opt == std::nullopt) continue;
+                auto& data = data_opt->get();
                 // make sure the variable has data first
-                if(!get_data(it->first)->get().Data.empty()){
+                if(!data.Data.empty()){
 
-                    auto x_vals = get_data(it->first)->get().get_x();
-                    auto y_vals = get_data(it->first)->get().get_y();
+                    auto x_vals = data.get_x();
+                    auto y_vals = data.get_y();
 
                     for (auto i = 0; i < x_vals.size(); i++){
 
@@ -253,7 +256,13 @@ void Plot::plot_data(){
             curr_x_data = (other_x_axis) ? &paused_x_axis.Data[0].y : &all_plot_paused_data[i].Data[0].x;
         }
         else{
-            curr_x_data = (other_x_axis) ? &get_data(x_axis)->get().Data[0].y : &curr_data.Data[0].x;
+            if (other_x_axis) {
+                auto x_opt = get_data(x_axis);
+                if (x_opt == std::nullopt) return;
+                curr_x_data = &x_opt->get().Data[0].y;
+            } else {
+                curr_x_data = &curr_data.Data[0].x;
+            }
         }
 
         ImPlot::PushStyleColor(ImPlotCol_Line,plot_monitor->gui->get_color(curr_data.identifier)); 
@@ -315,9 +324,14 @@ void Plot::update_paused_data(){
     all_plot_paused_data.clear();
     all_plot_paused_data.reserve(all_plot_data.size());
     for (const auto& data : all_plot_data){
-        all_plot_paused_data.push_back(get_data(data)->get());
+        auto data_opt = get_data(data);
+        if (data_opt.has_value())
+            all_plot_paused_data.push_back(data_opt->get());
     }
-    if (other_x_axis) paused_x_axis = get_data(x_axis)->get();
+    if (other_x_axis) {
+        auto x_opt = get_data(x_axis);
+        if (x_opt.has_value()) paused_x_axis = x_opt->get();
+    }
 }
 
 }
