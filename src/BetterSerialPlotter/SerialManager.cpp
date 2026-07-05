@@ -1,9 +1,13 @@
 #include <BetterSerialPlotter/SerialManager.hpp>
 #include <BetterSerialPlotter/BSP.hpp>
 #include <iostream>
+#include <chrono>
 #include <codecvt>
 #include <regex>
 #include <thread>
+#ifdef _WIN32
+#include <windows.h>
+#endif
 
 namespace bsp{
 
@@ -104,18 +108,37 @@ bool SerialManager::begin_serial(){
     }
     // std::thread read_thread(&BSP::read_serial,this);
     if (serial_started){
-        // std::cout << "starting new thread\n";
         std::thread read_thread( [this] { read_serial(); } );
+#ifdef _WIN32
+        DuplicateHandle(GetCurrentProcess(), read_thread.native_handle(),
+                        GetCurrentProcess(), &serial_thread_handle,
+                        0, FALSE, DUPLICATE_SAME_ACCESS);
+#endif
         read_thread.detach();
     }
     
     return serial_started;
 }
 
+// CancelSynchronousIo is used here instead of SetCommMask(0) because
+// SetCommMask(0) does not reliably wake WaitCommEvent on this Windows
+// configuration — the serial thread hangs during port close.
+// Only CancelSynchronousIo (cancelling the synchronous I/O on the serial
+// thread) consistently wakes WaitCommEvent. Tested on Win 10/11 with MSVC.
 void SerialManager::close_serial(){
     std::lock_guard<std::mutex> lock(mtx);
-    if (serial_port.is_open()) serial_port.close();
     serial_started = false;
+    if (serial_port.is_open()) {
+#ifdef _WIN32
+        if (serial_thread_handle) {
+            CancelSynchronousIo(serial_thread_handle);
+            WaitForSingleObject(serial_thread_handle, 500);
+            CloseHandle(serial_thread_handle);
+            serial_thread_handle = NULL;
+        }
+#endif
+        serial_port.close();
+    }
 }
 
 void SerialManager::reset_read(){
@@ -129,23 +152,35 @@ void SerialManager::reset_read(){
 
 // std::string SerialManager::get_port_name(BspPort port_num){
 void SerialManager::read_serial(){
+    static unsigned char message[packet_size];
     while(serial_started){
+#ifdef _WIN32
+    int result = -1;
+    __try {
+            result = serial_port.wait_for_event();
+        } __except(EXCEPTION_EXECUTE_HANDLER) {
+            break;
+        }
+        if (result < 0) break;
+#else
+        int result = serial_port.wait_for_event();
+        if (result < 0) break;
+#endif
         int BytesRead = 0;
-        static unsigned char message[packet_size];
-        
         do{
             BytesRead = serial_port.receive_data(message, packet_size);
-            // if we got something from serial, parse it, and indicate that serial is functioning
             if(BytesRead > 0 ){
                 parse_buffer(message, BytesRead);
                 cycles_waited = 0;
                 serial_status = true;
             }
-            // if we have waited too many cycles, indicate that serial is not functioning
             else{
                 if (++cycles_waited > cycle_timeout) serial_status = false;
             }
-        } while (BytesRead > 0);
+        } while (BytesRead > 0 && serial_started);
+        if (serial_started) {
+            glfwPostEmptyEvent();
+        }
     }
 }
 

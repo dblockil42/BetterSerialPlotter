@@ -1,0 +1,156 @@
+diff --git a/include/Mahi/Com/SerialPort.hpp b/include/Mahi/Com/SerialPort.hpp
+index d279a15..a64715a 100644
+--- a/include/Mahi/Com/SerialPort.hpp
++++ b/include/Mahi/Com/SerialPort.hpp
+@@ -114,6 +114,9 @@ public:
+     /// Receives data
+     int receive_data(unsigned char* data, std::size_t size);
+ 
++    /// Blocks until serial data is available (event-driven, zero CPU)
++    int wait_for_event();
++
+     // Flush data received but not read
+     void flush_RX();
+ 
+diff --git a/src/Mahi/Com/Detail/MacSerial.cpp b/src/Mahi/Com/Detail/MacSerial.cpp
+index df1c71a..67fb1ab 100644
+--- a/src/Mahi/Com/Detail/MacSerial.cpp
++++ b/src/Mahi/Com/Detail/MacSerial.cpp
+@@ -161,6 +161,12 @@ int RS232_PollComport(std::string port, unsigned char *data, int size){
+   return(n);
+ }
+ 
++int RS232_WaitForEvent(std::string port)
++{
++  (void)port;
++  return -1;
++}
++
+ void RS232_flushRX(std::string port){
+   PurgeComm(Cport[comport_number], PURGE_RXCLEAR | PURGE_RXABORT);
+ }
+diff --git a/src/Mahi/Com/Detail/rs232.cpp b/src/Mahi/Com/Detail/rs232.cpp
+index 4f09aa1..98e6d25 100644
+--- a/src/Mahi/Com/Detail/rs232.cpp
++++ b/src/Mahi/Com/Detail/rs232.cpp
+@@ -38,6 +38,8 @@
+ #if defined(__linux__) || defined(__FreeBSD__) || defined(__unix__) || \
+     defined(__unix)    || defined(__APPLE__)  /* Linux & FreeBSD */
+ 
++#include <poll.h>
++
+ #define RS232_PORTNR  38
+ 
+ 
+@@ -298,6 +300,23 @@ int RS232_PollComport(Port comport_number, unsigned char *buf, int size)
+ }
+ 
+ 
++int RS232_WaitForEvent(Port comport_number)
++{
++#ifdef __APPLE__
++  (void)comport_number;
++  return -1;
++#else
++  struct pollfd pfd;
++  pfd.fd = Cport[comport_number];
++  pfd.events = POLLIN;
++  int ret;
++  do {
++    ret = poll(&pfd, 1, -1);
++  } while (ret < 0 && errno == EINTR);
++  return ret;
++#endif
++}
++
+ int RS232_SendByte(Port comport_number, unsigned char byte)
+ {
+   int n = write(Cport[comport_number], &byte, 1);
+@@ -357,6 +376,7 @@ void RS232_CloseComport(Port comport_number)
+   close(Cport[comport_number]);
+ 
+   flock(Cport[comport_number], LOCK_UN);  /* free the port so that others can use it. */
++  Cport[comport_number] = -1;
+ }
+ 
+ /*
+@@ -726,7 +746,20 @@ int RS232_SendBuf(int comport_number, unsigned char *buf, int size)
+ 
+ void RS232_CloseComport(int comport_number)
+ {
++  if (Cport[comport_number] == INVALID_HANDLE_VALUE) return;
++  SetCommMask(Cport[comport_number], 0);
+   CloseHandle(Cport[comport_number]);
++  Cport[comport_number] = INVALID_HANDLE_VALUE;
++}
++
++int RS232_WaitForEvent(int comport_number)
++{
++  if (!SetCommMask(Cport[comport_number], EV_RXCHAR))
++    return -1;
++  DWORD mask;
++  if (!WaitCommEvent(Cport[comport_number], &mask, NULL))
++    return -1;
++  return static_cast<int>(mask);
+ }
+ 
+ /*
+diff --git a/src/Mahi/Com/Detail/rs232.hpp b/src/Mahi/Com/Detail/rs232.hpp
+index 9e0ee6d..103266d 100644
+--- a/src/Mahi/Com/Detail/rs232.hpp
++++ b/src/Mahi/Com/Detail/rs232.hpp
+@@ -78,10 +78,12 @@ void RS232_disableRTS(std::string);
+ void RS232_flushRX(std::string);
+ void RS232_flushTX(std::string);
+ void RS232_flushRXTX(std::string);
++int RS232_WaitForEvent(std::string);
+ int RS232_GetPortnr(const char *);
+ #else
+ int RS232_OpenComport(int, int, const char *);
+ int RS232_PollComport(int, unsigned char *, int);
++int RS232_WaitForEvent(int);
+ int RS232_SendByte(int, unsigned char);
+ int RS232_SendBuf(int, unsigned char *, int);
+ void RS232_CloseComport(int);
+diff --git a/src/Mahi/Com/SerialPort.cpp b/src/Mahi/Com/SerialPort.cpp
+index d742c37..63f55a8 100644
+--- a/src/Mahi/Com/SerialPort.cpp
++++ b/src/Mahi/Com/SerialPort.cpp
+@@ -51,6 +51,10 @@ int SerialPort::receive_data(unsigned char* data, std::size_t size) {
+     return RS232_PollComport(static_cast<int>(port_), data, static_cast<int>(size));
+ }
+ 
++int SerialPort::wait_for_event() {
++    return RS232_WaitForEvent(static_cast<int>(port_));
++}
++
+ void SerialPort::flush_RX() {
+     RS232_flushRX(static_cast<int>(port_));
+ }
+@@ -65,6 +69,7 @@ void SerialPort::flush_RXTX() {
+ 
+ bool SerialPort::close() {
+     RS232_CloseComport(static_cast<int>(port_));
++    is_open_ = false;
+     return true;
+ }
+ 
+@@ -96,6 +101,10 @@ int SerialPort::receive_data(unsigned char* data, std::size_t size) {
+     return RS232_PollComport(port_, data, static_cast<int>(size));
+ }
+ 
++int SerialPort::wait_for_event() {
++    return RS232_WaitForEvent(port_);
++}
++
+ void SerialPort::flush_RX() {
+     RS232_flushRX(port_);
+ }
+@@ -110,6 +119,7 @@ void SerialPort::flush_RXTX() {
+ 
+ bool SerialPort::close() {
+     RS232_CloseComport(port_);
++    is_open_ = false;
+     return true;
+ }
+ 

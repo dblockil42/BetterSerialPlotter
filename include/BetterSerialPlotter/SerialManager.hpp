@@ -3,6 +3,9 @@
 #include <BetterSerialPlotter/Widget.hpp>
 #include <Mahi/Com/SerialPort.hpp>
 #include <mutex>
+#ifdef _WIN32
+#include <windows.h>
+#endif
 
 namespace bsp{
 
@@ -77,6 +80,9 @@ public:
 #endif
 
 private:
+#ifdef _WIN32
+    HANDLE serial_thread_handle = NULL;
+#endif
     // list of valid baudrates
     std::vector<int> baud_rates = {110,
                                    300,
