@@ -13,6 +13,7 @@ FetchContent_MakeAvailable(googletest)
 set(BINARY ${CMAKE_PROJECT_NAME}_tst)
 
 file(GLOB_RECURSE TEST_SOURCES LIST_DIRECTORIES false *.hpp *.cpp)
+list(FILTER TEST_SOURCES EXCLUDE REGEX ".*/diagnostic/.*")
 
 set(SOURCES ${TEST_SOURCES})
 

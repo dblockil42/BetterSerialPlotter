@@ -1,12 +1,11 @@
 #include <BetterSerialPlotter/SerialManager.hpp>
 #include <BetterSerialPlotter/BSP.hpp>
 #include <iostream>
-#include <chrono>
 #include <codecvt>
-#include <regex>
 #include <thread>
 #ifdef _WIN32
 #include <windows.h>
+#include <cstdlib>
 #endif
 
 namespace bsp{
@@ -179,7 +178,6 @@ void SerialManager::reset_read(){
     read_once = false;
 }
 
-// std::string SerialManager::get_port_name(BspPort port_num){
 void SerialManager::read_serial(){
     static unsigned char message[packet_size];
     while(serial_started){
@@ -214,16 +212,16 @@ void SerialManager::read_serial(){
 }
 
 void SerialManager::parse_buffer(unsigned char* buff, size_t buff_len){
+    size_t seg_start = 0;
     for (size_t i = 0; i < buff_len; i++){
-        // if we got a newline character, (0x0a)
         if (buff[i] == 0x0a){
-            // if we haven't run through once, just note that, and 
-            // then return to make sure we have clean data
+            if (i > seg_start) {
+                curr_line_buff.append(reinterpret_cast<const char*>(buff + seg_start), i - seg_start);
+            }
             if (!read_once){
                 read_once = true;
                 curr_line_buff.clear();
             }
-            // if we have run through once, send the full line to be parsed
             else{
                 std::vector<float> curr_data = parse_line(curr_line_buff);
                 gui->append_all_data(curr_data);
@@ -235,53 +233,37 @@ void SerialManager::parse_buffer(unsigned char* buff, size_t buff_len){
                 curr_line_buff.clear();
                 if (gui->verbose) std::cout << std::endl;
             }
+            seg_start = i + 1;
         }
-        // otherwise, if we got a normal character then append it to the current line
-        else if (read_once && buff[i] != 0x0d){
-            curr_line_buff += buff[i];
-            if (gui->verbose) std::cout << buff[i];
+        else if (buff[i] == 0x0d){
+            if (i > seg_start) {
+                curr_line_buff.append(reinterpret_cast<const char*>(buff + seg_start), i - seg_start);
+            }
+            seg_start = i + 1;
         }
-        else if (buff[i] != 0x0d){
-            curr_line_buff.clear();
-            read_once = false;
-        }
+    }
+    if (seg_start < buff_len) {
+        curr_line_buff.append(reinterpret_cast<const char*>(buff + seg_start), buff_len - seg_start);
     }
 }
 
-std::vector<float> SerialManager::parse_line(std::string line){
-    // std::cout << line << "\n";
-
+std::vector<float> SerialManager::parse_line(const std::string& line){
     std::vector<float> curr_data;
-
-    // if the number is valid, add it to a float vecotr representing the current number set
-    // valid numbers include:
-    // digits 0-9 which can be a part of any number
-    // +/- to denote positive/negativeness
-    // E/e to denote scientific notation
-
-    // split by tab and space characters
-    static const std::regex re_delims("[\t ]");                                  // regular expression for either tab or space
-    static const std::regex re_fp_num("[-+]?[0-9]*\.?[0-9]+([eE][-+]?[0-9]+)?"); // regular expression for floating point number
-
-    std::sregex_token_iterator first{line.begin(), line.end(), re_delims, -1}, last; //the '-1' is what makes the regex split (-1 := what was not matched)
-    std::vector<std::string> numbers{first, last};
-
-    // iterate through the separated numbers
-    for (const auto &number : numbers){
-        if (std::regex_match(number,re_fp_num)){
-            try{
-                curr_data.push_back(std::stof(number));
+    size_t pos = 0;
+    while (pos < line.size()) {
+        while (pos < line.size() && (line[pos] == ' ' || line[pos] == '\t')) ++pos;
+        if (pos >= line.size()) break;
+        size_t start = pos;
+        while (pos < line.size() && line[pos] != ' ' && line[pos] != '\t') ++pos;
+        if (pos > start) {
+            char* end = nullptr;
+            float val = std::strtof(line.data() + start, &end);
+            if (end == (line.data() + pos)) {
+                curr_data.push_back(val);
+                baud_status = true;
             }
-            catch(const std::exception &e){
-                std::cerr << e.what();
-            }
-            baud_status = true;
-        }
-        else{
-            // if (gui->verbose) std::cout << "invalid number: " << number << "\n";
         }
     }
-    
     return curr_data;
 }
 
