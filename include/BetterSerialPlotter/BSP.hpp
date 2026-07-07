@@ -85,7 +85,9 @@ public:
     std::mutex mtx;
 
 private:
+    bool has_recent_data() const;
     void window_resize_handler(int width, int height);
+    bool was_resizing = false;
 };
 
 } // namespace bsp

@@ -40,7 +40,18 @@ FetchContent_MakeAvailable(mahi-gui)
 FetchContent_Declare(mahi-com 
                     GIT_REPOSITORY https://github.com/nathandunk/mahi-com.git
                     GIT_TAG origin/mac-serial)
-FetchContent_MakeAvailable(mahi-com)
+FetchContent_GetProperties(mahi-com)
+if(NOT mahi-com_POPULATED)
+    FetchContent_Populate(mahi-com)
+    execute_process(COMMAND git apply ${CMAKE_SOURCE_DIR}/patches/mahi-com-wait-comm-event.patch
+                    WORKING_DIRECTORY ${mahi-com_SOURCE_DIR}
+                    RESULT_VARIABLE _patch_result
+                    OUTPUT_QUIET ERROR_QUIET)
+    if(NOT _patch_result EQUAL 0)
+        message(WARNING "mahi-com patch could not be applied (already applied?): ${_patch_result}")
+    endif()
+    add_subdirectory(${mahi-com_SOURCE_DIR} ${mahi-com_BINARY_DIR})
+endif()
 
 set(SRC_BSP 
     ${CMAKE_SOURCE_DIR}/src/BetterSerialPlotter/Utility.cpp

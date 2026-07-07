@@ -34,13 +34,13 @@ struct ScrollingData {
      }
 
      /// returns the most recent data point received from serial
-     ImVec2& get_back(){
-          if (Data.size() < MaxSize){
+     const ImVec2& get_back() const {
+          if (Data.size() < MaxSize)
                return Data.back();
-          }
-          else{
-               return Data[Offset != 0 ? (Offset-1) : MaxSize - 1];
-          }
+          return Data[Offset != 0 ? (Offset-1) : MaxSize - 1];
+     }
+     ImVec2& get_back() {
+          return const_cast<ImVec2&>(std::as_const(*this).get_back());
      }
 
      /// returns vector of x-data (not fixed for offset)

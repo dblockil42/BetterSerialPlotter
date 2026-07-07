@@ -34,7 +34,7 @@ BSP::~BSP()
 }
 
 void BSP::window_resize_handler(int width, int height) {
-    render_imgui();
+    was_resizing = true;
 }
 
 void BSP::update(){
@@ -43,11 +43,28 @@ void BSP::update(){
         data_manager.sync();
     }
 
-    constexpr ImGuiWindowFlags padding_flag = ImGuiWindowFlags_AlwaysUseWindowPadding | ImGuiWindowFlags_NoTitleBar;
+    time = static_cast<float>(program_clock.get_elapsed_time().as_seconds());
+
+    if (glfwGetWindowAttrib(m_window, GLFW_ICONIFIED)) {
+        while (glfwGetWindowAttrib(m_window, GLFW_ICONIFIED))
+            glfwWaitEvents();
+        return;
+    }
+
+    if (glfwGetWindowAttrib(m_window, GLFW_FOCUSED)) {
+        set_vsync(true);
+    } else {
+        set_frame_limit(mahi::util::hertz(0));
+        if (has_recent_data())
+            glfwWaitEventsTimeout(1.0 / 60.0);
+        else
+            glfwWaitEventsTimeout(0.5);
+    }
+
+constexpr ImGuiWindowFlags padding_flag = ImGuiWindowFlags_AlwaysUseWindowPadding | ImGuiWindowFlags_NoTitleBar;
     auto w_size = get_window_size();
     ImGui::BeginFixed("Better Serial Plotter", {0,0}, {w_size.x, w_size.y}, padding_flag);
 
-    time = static_cast<float>(program_clock.get_elapsed_time().as_seconds());
     io = ImGui::GetIO();
     ImGui::GetIO().ConfigWindowsMoveFromTitleBarOnly = true;
     data_panel.render();
@@ -199,6 +216,19 @@ void BSP::complete_deserialize(){
 
 float BSP::get_current_time() const {
     return static_cast<float>(program_clock.get_elapsed_time().as_seconds());
+}
+
+bool BSP::has_recent_data() const {
+    const auto& all_data = data_manager.get_all_data();
+    for (const auto& sd : all_data) {
+        if (sd.Data.empty()) continue;
+        float last_x = sd.get_back().x;
+        for (const auto& plot : plot_monitor.all_plots) {
+            if (plot.x_axis_realtime && (time - last_x) < plot.time_frame)
+                return true;
+        }
+    }
+    return false;
 }
 
 } // namespace bsp
