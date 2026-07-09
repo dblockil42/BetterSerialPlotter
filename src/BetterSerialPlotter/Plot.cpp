@@ -4,7 +4,9 @@
 #include <Mahi/Gui.hpp>
 #include <iostream>
 #include <array>
-
+#include <cfloat>
+#include <string>
+#include <vector>
 namespace bsp{
 
 Plot::Plot(PlotMonitor* plot_monitor_): 
@@ -72,29 +74,23 @@ void Plot::make_plot(float time, int plot_num){
                 auto data_opt = get_data(it->first);
                 if (data_opt == std::nullopt) continue;
                 auto& data = data_opt->get();
-                // make sure the variable has data first
                 if(!data.Data.empty()){
-
-                    auto x_vals = data.get_x();
-                    auto y_vals = data.get_y();
-
-                    for (auto i = 0; i < x_vals.size(); i++){
-
-                        // check if it is actually visible on the plot
-                        if (((x_vals[i] >= x_min && x_vals[i] <= x_max) && !other_x_axis) || 
-                            (other_x_axis && active_other_x_indices[i]) ){
-                            // if it is first read through, set initial lims to the first value
+                    int n = data.Data.size();
+                        for (int j = 0; j < n; j++){
+                         float xv = data.Data[j].x;
+                         float yv = data.Data[j].y;
+                         if (((xv >= x_min && xv <= x_max) && !other_x_axis) ||
+                             (other_x_axis && active_other_x_indices[j]) ){
                             if(!axis_exists[it->second]){
-                                y_min[it->second] = y_vals[i];
-                                y_max[it->second] = y_vals[i];
+                                y_min[it->second] = yv;
+                                y_max[it->second] = yv;
                                 axis_exists[it->second] = true;
                             }
-                            // otherwise, check if these are min and max values
-                            else if (y_vals[i] < y_min[it->second]){
-                                y_min[it->second] = y_vals[i];
+                            else if (yv < y_min[it->second]){
+                                y_min[it->second] = yv;
                             }
-                            else if (y_vals[i] > y_max[it->second]){
-                                y_max[it->second] = y_vals[i];
+                            else if (yv > y_max[it->second]){
+                                y_max[it->second] = yv;
                             }
                         }
                     }
@@ -245,34 +241,146 @@ void Plot::make_plot(float time, int plot_num){
 }
 
 void Plot::plot_data(){
-
+    float plot_x_min = (float)ImPlot::GetPlotLimits().X.Min;
+    float plot_x_max = (float)ImPlot::GetPlotLimits().X.Max;
     for (auto i = 0; i < all_plot_data.size(); i++){
         if (get_data(all_plot_data[i]) == std::nullopt) break;
-        // get the correct set of data based on what we are currently doing
         auto &curr_data = plot_monitor->paused ? all_plot_paused_data[i] : get_data(all_plot_data[i])->get();
         auto &curr_identifier = plot_monitor->paused ? all_plot_paused_data[i].identifier : all_plot_data[i];
-        float* curr_x_data; // would prefer this to be a reference, but have to assign immediately, so can't
-        if (plot_monitor->paused){
-            curr_x_data = (other_x_axis) ? &paused_x_axis.Data[0].y : &all_plot_paused_data[i].Data[0].x;
-        }
-        else{
-            if (other_x_axis) {
-                auto x_opt = get_data(x_axis);
-                if (x_opt == std::nullopt) return;
-                curr_x_data = &x_opt->get().Data[0].y;
-            } else {
-                curr_x_data = &curr_data.Data[0].x;
-            }
-        }
 
-        ImPlot::PushStyleColor(ImPlotCol_Line,plot_monitor->gui->get_color(curr_data.identifier)); 
+        ImPlot::PushStyleColor(ImPlotCol_Line,plot_monitor->gui->get_color(curr_data.identifier));
         char id[64];
         sprintf(id,"%s###%i",plot_monitor->gui->get_name(curr_data.identifier).c_str(),i);
         ImPlot::SetPlotYAxis(y_axis[curr_identifier]);
-        ImPlot::PlotLine(id, curr_x_data, &curr_data.Data[0].y, curr_data.Data.size(), curr_data.Offset, 2 * sizeof(float));  
-        ImPlot::PopStyleColor();   
-    }   
-    
+
+        int plot_width = (int)ImPlot::GetPlotSize().x;
+        if (plot_width <= 0) { ImPlot::PopStyleColor(); continue; }
+
+        float range = plot_x_max - plot_x_min;
+        if (range <= 0.0f) { ImPlot::PopStyleColor(); continue; }
+        int num_segments = plot_width * 2;
+
+        ImVector<float> xs, min_ys, max_ys;
+        xs.reserve(num_segments * 3);
+        min_ys.reserve(num_segments * 3);
+        max_ys.reserve(num_segments * 3);
+
+        bool prev_has_data = false;
+        RangeQueryResult prev_result;
+
+        // Incremental data index walk - advances monotonically across segments
+        int data_idx = 0;
+        while (data_idx < (int)curr_data.Data.size() && curr_data.Data[data_idx].x < plot_x_min)
+            data_idx++;
+
+        float seg_range = range / num_segments;
+
+        for (int s = 0; s < num_segments; s++) {
+            float seg_start = plot_x_min + s * seg_range;
+            float seg_end   = seg_start + seg_range;
+            float center    = (seg_start + seg_end) * 0.5f;
+
+            // Scan raw Data for exact first/last y in segment range
+            int di_start = data_idx;
+            while (data_idx < (int)curr_data.Data.size() && curr_data.Data[data_idx].x < seg_end)
+                data_idx++;
+
+            float first_y = 0, last_y = 0, raw_min_y = FLT_MAX, raw_max_y = -FLT_MAX;
+            bool has_raw = false;
+            for (int di = di_start; di < data_idx; di++) {
+                if (!has_raw) { first_y = curr_data.Data[di].y; has_raw = true; }
+                last_y = curr_data.Data[di].y;
+                if (curr_data.Data[di].y < raw_min_y) raw_min_y = curr_data.Data[di].y;
+                if (curr_data.Data[di].y > raw_max_y) raw_max_y = curr_data.Data[di].y;
+            }
+
+            // Query LOD tree for min/max over segment range
+            auto result = curr_data.query_range(seg_start, seg_end);
+
+            if (result.has_data || has_raw) {
+                bool lod_had_data = result.has_data;
+                result.has_data = true;
+                if (has_raw) {
+                    result.first_y = first_y;
+                    result.last_y = last_y;
+                    if (!lod_had_data) {
+                        // Pending batch not yet in LOD; use raw min/max
+                        result.min_y = raw_min_y;
+                        result.max_y = raw_max_y;
+                    }
+                } else {
+                    // Fallback: data point may be at seg_end (exact boundary)
+                    // missed by the incremental raw scan's strict < comparison
+                    auto it = std::lower_bound(curr_data.Data.begin(), curr_data.Data.end(), seg_start,
+                        [](const ImVec2& p, float x) { return p.x < x; });
+                    for (; it != curr_data.Data.end() && it->x <= seg_end; ++it) {
+                        if (!has_raw) { first_y = it->y; has_raw = true; }
+                        last_y = it->y;
+                        if (it->y < raw_min_y) raw_min_y = it->y;
+                        if (it->y > raw_max_y) raw_max_y = it->y;
+                    }
+                    if (has_raw) {
+                        result.first_y = first_y;
+                        result.last_y = last_y;
+                        if (!lod_had_data) {
+                            result.min_y = raw_min_y;
+                            result.max_y = raw_max_y;
+                        }
+                    }
+                }
+
+                if (!prev_has_data && s > 0) {
+                    // Wedge at data resumption: pinch to first_y
+                    xs.push_back(seg_start);
+                    min_ys.push_back(result.first_y);
+                    max_ys.push_back(result.first_y);
+                }
+
+                xs.push_back(center);
+                min_ys.push_back(result.min_y);
+                max_ys.push_back(result.max_y);
+
+                prev_result = result;
+                prev_has_data = true;
+            } else {
+                if (prev_has_data) {
+                    // Pinch at data end: pinch to prev segment's last_y
+                    xs.push_back(seg_start);
+                    min_ys.push_back(prev_result.last_y);
+                    max_ys.push_back(prev_result.last_y);
+                }
+                prev_has_data = false;
+            }
+        }
+
+        if (prev_has_data) {
+            // Final pinch at plot right edge
+            xs.push_back(plot_x_min + range);
+            min_ys.push_back(prev_result.last_y);
+            max_ys.push_back(prev_result.last_y);
+        }
+
+        if (xs.size() > 0) {
+            ImPlot::PushStyleColor(ImPlotCol_Fill, plot_monitor->gui->get_color(curr_data.identifier));
+            ImPlot::PushStyleVar(ImPlotStyleVar_FillAlpha, 1.0f);
+            ImPlot::PushStyleVar(ImPlotStyleVar_LineWeight, 2.0f);
+
+            std::string band_id = std::string("##") + id + "_band";
+            std::string min_id  = std::string("##") + id + "_min";
+            std::string max_id  = std::string(id);
+
+            // Single continuous polygon - pinch/wedge handles gap boundaries
+            ImPlot::PlotShaded(band_id.c_str(), xs.Data, min_ys.Data, max_ys.Data, xs.size());
+            ImPlot::PlotLine(min_id.c_str(), xs.Data, min_ys.Data, xs.size());
+            ImPlot::PlotLine(max_id.c_str(), xs.Data, max_ys.Data, xs.size());
+
+            ImPlot::PopStyleVar(2);
+            ImPlot::PopStyleColor();
+            ImPlot::PopStyleColor();
+        } else {
+            ImPlot::PopStyleColor();
+        }
+    }
 }
 
 void Plot::add_identifier(char identifier, int y_axis_num){

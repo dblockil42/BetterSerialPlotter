@@ -29,10 +29,11 @@ public:
     bool has_identifier(char identifier) const;
     /// sets all_plot_paused_data and paused_x_axis to current data
     void update_paused_data();
-    /// returns the data corresponding to a specific identifier
-    std::optional<std::reference_wrapper<ScrollingData>> get_data(char identifier);
-    /// vector of all identifiers for this plot
-    std::vector<char> all_plot_data;
+     /// returns the data corresponding to a specific identifier
+     std::optional<std::reference_wrapper<ScrollingData>> get_data(char identifier);
+
+     /// vector of all identifiers for this plot
+     std::vector<char> all_plot_data;
     
     /// saved paused data for all variables on this plot
     std::vector<ScrollingData> all_plot_paused_data;
@@ -50,6 +51,7 @@ public:
     float resize_area = 6.0f;
     std::string name = "Plot 1";
     bool autoscale = false;
+ 
 };
     
 } // namespace bsp

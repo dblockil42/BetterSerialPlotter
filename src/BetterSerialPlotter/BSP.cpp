@@ -23,6 +23,8 @@ BSP::BSP(/* args */) :
     program_clock.restart();
     auto &app_colors = ImGui::GetStyle().Colors;
     app_colors[ImGuiCol_ChildBg] = PalleteBlueGray; // child window bg
+    ImGui::GetStyle().AntiAliasedFill = true;
+    ImPlot::GetStyle().AntiAliasedLines = true;
     ImGui::DisableViewports();
 
     on_window_resized.connect(this, &BSP::window_resize_handler); 
