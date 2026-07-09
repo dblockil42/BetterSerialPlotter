@@ -83,6 +83,11 @@ void from_json(const nlohmann::json& j, Plot& plot);
 
 // this needs to be in generic namespace, the same place that ImVec4 lives
 
+/// converts ImVec2 object to json
+void to_json(nlohmann::json& j, const ImVec2& imvec2);
+/// converts json to ImVec2 object
+void from_json(const nlohmann::json& j, ImVec2& imvec2);
+
 /// converts ImVec4 object to json
 void to_json(nlohmann::json& j, const ImVec4& imvec4);
 /// converts json to ImVec4 object

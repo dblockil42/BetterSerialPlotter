@@ -1,5 +1,14 @@
 #include <BetterSerialPlotter/Serialization.hpp>
 
+// ImVec2
+void to_json(nlohmann::json& j, const ImVec2& v){
+    j = nlohmann::json{{"x", v.x}, {"y", v.y}};
+}
+void from_json(const nlohmann::json& j, ImVec2& v){
+    j.at("x").get_to(v.x);
+    j.at("y").get_to(v.y);
+}
+
 // BSP
 void bsp::to_json(nlohmann::json& j, const BSPData& bsp_data){
     j = nlohmann::json{{"all_data",       bsp_data.all_data}, 
@@ -22,6 +31,9 @@ void bsp::to_json(nlohmann::json& j, const bsp::ScrollingData& scrolling_data){
 void bsp::from_json(const nlohmann::json& j, bsp::ScrollingData& scrolling_data){
     j.at("identifier").get_to(scrolling_data.identifier);
     j.at("MaxSize").get_to(scrolling_data.MaxSize);
+    scrolling_data.Data.clear();
+    for (auto& lv : scrolling_data.lods) lv.clear();
+    scrolling_data.pending_count = 0;
 }
 
 // DataInfo
