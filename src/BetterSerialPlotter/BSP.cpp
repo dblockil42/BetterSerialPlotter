@@ -84,6 +84,12 @@ constexpr ImGuiWindowFlags padding_flag = ImGuiWindowFlags_AlwaysUseWindowPaddin
     if (ImGui::Button("Save Config")) serialize();
     ImGui::SameLine();
     if (ImGui::Button("Load Config")) deserialize();
+    ImGui::SameLine();
+    ImGui::SetCursorPosX(ImGui::GetWindowContentRegionMax().x - ImGui::CalcTextSize("Points: 0000000").x);
+    int total_points = 0;
+    for (const auto& d : data_manager.get_all_data())
+        total_points += d.Data.size();
+    ImGui::Text("Points: %d", total_points);
     if (plot_monitor.paused && !was_paused){
         for (auto &plot : plot_monitor.all_plots){
             plot.update_paused_data();
