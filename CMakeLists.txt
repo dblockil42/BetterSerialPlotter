@@ -27,6 +27,15 @@ if (CMAKE_CXX_COMPILER_ID MATCHES "GNU")
     set(CMAKE_CXX_FLAGS  "${CMAKE_CXX_FLAGS} -Wall -O3") # all warnings
 elseif(CMAKE_CXX_COMPILER_ID MATCHES "MSVC")
     set(CMAKE_CXX_FLAGS  "${CMAKE_CXX_FLAGS} /W3 /MP") # warning level 4
+    # Suppress known-clean warnings from 3rd-party dependencies and MSVC STL
+    add_compile_options(
+        /wd4996  # deprecated stdlib (fmt checked_array_iterator, nanovg fopen/strncpy)
+        /wd4244  # double→float (nanosvg, mahi-util Functions.inl)
+        /wd4267  # size_t→int (mahi-gui imgui_custom)
+        /wd4305  # double→T truncation (mahi-util Functions.inl)
+        /wd4005  # APIENTRY macro redefinition (Windows SDK × GLFW)
+        /wd4715  # not all paths return (mahi-gui Native.cpp)
+    )
 endif()
 
 # Use fetch content to get libraries that meii is dependent on
