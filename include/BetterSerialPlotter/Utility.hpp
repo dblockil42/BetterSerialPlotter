@@ -29,7 +29,7 @@ struct RangeQueryResult {
 // data structure to handle a single variable coming in from serial
 struct ScrollingData {
       char identifier = 0;   // unique identifier that can be used to pull this data
-      int MaxSize = 500000;    // maximum amount of data points that will be stored
+      int MaxSize = 50000000; // max data points (~400MB at 8 bytes/point)
       ImVector<ImVec2> Data;
      ImVector<LODEntry> lods[8];
      int pending_count = 0;
@@ -37,9 +37,9 @@ struct ScrollingData {
      float pending_y_min = 0, pending_y_max = 0;
      
      /// default constructor
-     ScrollingData(){
-          Data.reserve(MaxSize);
-     }
+      ScrollingData(){
+
+      }
 
      /// add a point to this variable instance. Adds a variable to the Data vector
      /// and updates the LOD hierarchy
