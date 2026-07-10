@@ -102,7 +102,7 @@ TEST(DataManager, AppendEmptyValuesDoesNotCrash) {
     EXPECT_TRUE(dm.get_all_data().empty());
 }
 
-TEST(DataManager, AppendFewerValuesShrinks) {
+TEST(DataManager, AppendFewerValuesPreservesExisting) {
     DataManager dm;
     std::vector<ImVec4> colors = {ImVec4(1,0,0,1), ImVec4(0,1,0,1), ImVec4(0,0,1,1)};
     dm.append_data({1.0f, 2.0f, 3.0f}, 1.0f, colors);
@@ -111,5 +111,9 @@ TEST(DataManager, AppendFewerValuesShrinks) {
 
     dm.append_data({4.0f, 5.0f}, 2.0f, colors);
     dm.sync();
-    EXPECT_EQ(dm.get_all_data().size(), 2);
+
+    // fewer values should not destroy existing sources
+    EXPECT_EQ(dm.get_all_data().size(), 3);
+    // existing data at index 2 should be preserved
+    EXPECT_GT(dm.get_all_data()[2].Data.size(), 0);
 }

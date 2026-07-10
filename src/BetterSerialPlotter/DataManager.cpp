@@ -28,18 +28,14 @@ void DataManager::append_data(const std::vector<float>& values,
                                float curr_time,
                                const std::vector<ImVec4>& plot_colors) {
     auto old_size = mutexed_all_data.size();
-    if (old_size != values.size()) {
-        if (old_size < values.size()) {
-            for (auto i = old_size; i < values.size(); i++) {
-                mutexed_all_data.emplace_back();
-                mutexed_all_data[i].identifier = static_cast<char>(i);
-                if (all_data_info.find(mutexed_all_data[i].identifier) == all_data_info.end()) {
-                    all_data_info[mutexed_all_data[i].identifier].set_name("data " + std::to_string(i));
-                    all_data_info[mutexed_all_data[i].identifier].color = plot_colors[i % plot_colors.size()];
-                }
+    if (old_size < values.size()) {
+        for (auto i = old_size; i < values.size(); i++) {
+            mutexed_all_data.emplace_back();
+            mutexed_all_data[i].identifier = static_cast<char>(i);
+            if (all_data_info.find(mutexed_all_data[i].identifier) == all_data_info.end()) {
+                all_data_info[mutexed_all_data[i].identifier].set_name("data " + std::to_string(i));
+                all_data_info[mutexed_all_data[i].identifier].color = plot_colors[i % plot_colors.size()];
             }
-        } else {
-            mutexed_all_data.resize(values.size());
         }
     }
 
