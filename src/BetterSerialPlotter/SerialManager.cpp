@@ -160,7 +160,7 @@ void SerialManager::close_serial(){
 #ifdef _WIN32
         if (serial_thread_handle) {
             CancelSynchronousIo(serial_thread_handle);
-            WaitForSingleObject(serial_thread_handle, 500);
+            WaitForSingleObject(serial_thread_handle, INFINITE);
             CloseHandle(serial_thread_handle);
             serial_thread_handle = NULL;
         }
