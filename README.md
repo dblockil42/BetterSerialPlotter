@@ -1,6 +1,18 @@
-You can download the latest release [here](https://github.com/nathandunk/BetterSerialPlotter/releases)!
+# BetterSerialPlotter with slop
+This is a fork of nathandunk's original BetterSerialPlotter that adds quite a few features and fixes. Beware however, that all changes in this branch are AI slop. I have not reviewed the code manually, so use this at your own risk and don't blame me if it sells your firstborn. That being said, I am using this app extensively myself, I have reviewed the specs used for implementation in detail and test every change manually. I only use this on Windows, so if you have issues on another system feel free to let me know.
 
-# BetterSerialPlotter
+## Additions over the original
+- Fixed a number of crashes
+- Reduced CPU and GPU usage:
+  - Now uses event driven serial to reduce idle and low load CPU usage significantly
+  - Now stops rendering when minimized
+  - Now reduces framerate when app is unfocused and no data is in view
+  - Replaced regex based parsing with custom manual parsing that's much faster (supports higher data rates than I can test now, previously data was dropped sometimes)
+- Added LOD hierarchy to support massive number of points without lag or visual difference. The current config is set to cut off at 50M points, but you can change that to use all the RAM you have. The acceleration data structure only requires single digit percent of memory overhead.
+- Saves and restores axis scaling via config now
+
+
+# Original Readme
 The **Better Serial Plotter** is a drop-in replacement for the arduino serial plotter. You should be able to use code exactly the same way that you would for your Serial Plotter applications, but work with the extended functionality of the Better Serial Plotter. Some beneficial features of the Better Serial plotter include:
 - Comport and baud rate selection
 - Support for multiple plots
