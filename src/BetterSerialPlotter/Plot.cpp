@@ -47,7 +47,7 @@ void Plot::make_plot(float time, int plot_num){
                         x_min = mahi::util::min_element(other_x_data);
                         x_max = mahi::util::max_element(other_x_data);
                     }
-                    ImPlot::SetNextPlotLimitsX(x_min, x_max, ImGuiCond_Always); 
+                    ImPlot::SetNextPlotLimitsX(x_min, x_max, ImGuiCond_Always);
                 }
                 for (auto i = 0; i < other_x_data.size(); i++){
                     if (other_x_data[i] <= x_max && other_x_data[i] >= x_min){
@@ -104,8 +104,12 @@ void Plot::make_plot(float time, int plot_num){
                 else if(i == 0){
                     std::cout << name + " axis 0 doesn't exist\n";
                 }
-            }        
+            }
+        } else if (restore_axis_extents) {
+            ImPlot::SetNextPlotLimitsY(saved_y1_min, saved_y1_max, ImGuiCond_Always, 0);
+            ImPlot::SetNextPlotLimitsY(saved_y2_min, saved_y2_max, ImGuiCond_Always, 1);
         }
+        restore_axis_extents = false;
     }
     
     // make plot given x and y variables
@@ -113,6 +117,13 @@ void Plot::make_plot(float time, int plot_num){
         
         plot_data(); // see plot_data() function
         
+        auto limits1 = ImPlot::GetPlotLimits(ImPlotYAxis_1);
+        saved_y1_min = static_cast<float>(limits1.Y.Min);
+        saved_y1_max = static_cast<float>(limits1.Y.Max);
+        auto limits2 = ImPlot::GetPlotLimits(ImPlotYAxis_2);
+        saved_y2_min = static_cast<float>(limits2.Y.Min);
+        saved_y2_max = static_cast<float>(limits2.Y.Max);
+
         // make drag and drop targets for all axes and the main plot area
         if (ImGui::BeginDragDropTarget()) {
             if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload("DND_PLOT")) {

@@ -51,6 +51,9 @@ public:
     float resize_area = 6.0f;
     std::string name = "Plot 1";
     bool autoscale = false;
+    float saved_y1_min = 0, saved_y1_max = 100;
+    float saved_y2_min = 0, saved_y2_max = 100;
+    bool restore_axis_extents = false;
  
 };
     

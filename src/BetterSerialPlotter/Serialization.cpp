@@ -75,7 +75,11 @@ void bsp::to_json(nlohmann::json& j, const Plot& plot){
                        {"paused_x_axis_modifier", plot.paused_x_axis_modifier},
                        {"plot_height",            plot.plot_height},
                        {"name",                   plot.name},
-                       {"autoscale",              plot.autoscale}};
+                       {"autoscale",              plot.autoscale},
+                       {"saved_y1_min",           plot.saved_y1_min},
+                       {"saved_y1_max",           plot.saved_y1_max},
+                       {"saved_y2_min",           plot.saved_y2_min},
+                       {"saved_y2_max",           plot.saved_y2_max}};
 }
 void bsp::from_json(const nlohmann::json& j, Plot& plot){
     j.at("other_x_axis").get_to(plot.other_x_axis);
@@ -88,6 +92,13 @@ void bsp::from_json(const nlohmann::json& j, Plot& plot){
     j.at("plot_height").get_to(plot.plot_height);
     j.at("name").get_to(plot.name);
     j.at("autoscale").get_to(plot.autoscale);
+    if (j.contains("saved_y1_min")) {
+        j.at("saved_y1_min").get_to(plot.saved_y1_min);
+        j.at("saved_y1_max").get_to(plot.saved_y1_max);
+        j.at("saved_y2_min").get_to(plot.saved_y2_min);
+        j.at("saved_y2_max").get_to(plot.saved_y2_max);
+        plot.restore_axis_extents = true;
+    }
 }
 
 // ImVec4
