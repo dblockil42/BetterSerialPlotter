@@ -45,8 +45,8 @@ void DataPanel::render(){
                             auto curr_identifier = gui->get_all_data()[i].identifier;
                             if(ImGui::BeginMenu(plot.name.c_str())){
                                 for (auto y = 0; y < 2; y++){
-                                    char menu_item_name[10];
-                                    sprintf(menu_item_name, "Y-Axis %i", y);
+                                    char menu_item_name[16];
+                                    snprintf(menu_item_name, sizeof(menu_item_name), "Y-Axis %i", y);
                                     bool is_axis = plot.y_axis.count(curr_identifier) ? plot.y_axis[curr_identifier] == y : false;
                                     if(ImGui::MenuItem(menu_item_name, 0, is_axis)){
                                         if (is_axis) plot.remove_identifier(curr_identifier);
@@ -76,8 +76,8 @@ void DataPanel::render(){
                         ImGui::EndPopup();
                     }
                     ImGui::TableNextColumn();
-                    char buff[16];
-                    sprintf(buff, "%4.3f", gui->get_all_data()[i].get_back().y);
+                    char buff[64];
+                    snprintf(buff, sizeof(buff), "%4.3f", gui->get_all_data()[i].get_back().y);
                     ImGui::Text(buff);
                 }
             }

@@ -183,8 +183,8 @@ void Plot::make_plot(float time, int plot_num){
                     if(ImGui::BeginMenu(plot_monitor->gui->get_name(plot_monitor->gui->get_all_data()[i].identifier).c_str())){
                         // add based on y axis
                         for (auto y = 0; y < 2; y++){
-                            char menu_item_name[10];
-                            sprintf(menu_item_name, "Y-Axis %i", y);
+                            char menu_item_name[16];
+                            snprintf(menu_item_name, sizeof(menu_item_name), "Y-Axis %i", y);
                             if(ImGui::MenuItem(menu_item_name)){
                                 add_identifier(plot_monitor->gui->get_all_data()[i].identifier,y);
                             }
@@ -262,6 +262,7 @@ void Plot::plot_data(){
         ImPlot::PushStyleColor(ImPlotCol_Line,plot_monitor->gui->get_color(curr_data.identifier));
         char id[64];
         sprintf(id,"%s###%i",plot_monitor->gui->get_name(curr_data.identifier).c_str(),i);
+        snprintf(id, sizeof(id), "%s###%i", plot_monitor->gui->get_name(curr_data.identifier).c_str(), i);
         ImPlot::SetPlotYAxis(y_axis[curr_identifier]);
 
         int plot_width = (int)ImPlot::GetPlotSize().x;
