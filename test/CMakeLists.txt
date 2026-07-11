@@ -21,4 +21,4 @@ add_executable(${BINARY} ${TEST_SOURCES} ${SRC_BSP})
 
 add_test(NAME ${BINARY} COMMAND ${BINARY})
 
-target_link_libraries(${BINARY} gtest gtest_main mahi::gui mahi::com)
+target_link_libraries(${BINARY} gtest gtest_main mahi::gui mahi::com setupapi)

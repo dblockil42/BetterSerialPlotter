@@ -66,6 +66,8 @@ public:
     int receive_data(unsigned char * message, int packet_size);
     /// returns human readable port name (e.g. COM5 for windows or ttyUSB3 for Linux)
     std::string get_port_name(BspPort port_num);
+    /// returns port name with device description on Windows (e.g. "COM3 - STMicroelectronics STLink Virtual COM Port")
+    std::string get_port_display_name(BspPort port_num);
     /// parses a buffer received from a serial port read
     void parse_buffer(unsigned char* message, size_t buff_len);
     /// parses a single line received from the buffer

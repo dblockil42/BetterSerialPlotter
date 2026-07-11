@@ -43,7 +43,7 @@ void SerialManager::render(){
         auto port_names = get_serial_ports();
         for (int i = 0; i < port_names.size(); i++){
             const bool com_is_selected = (comport_num == port_names[i]);
-            if (ImGui::Selectable(get_port_name(port_names[i]).c_str(), com_is_selected)){
+            if (ImGui::Selectable(get_port_display_name(port_names[i]).c_str(), com_is_selected)){
                 if (serial_started){
                     close_serial();
                 }
@@ -281,6 +281,17 @@ std::string SerialManager::get_port_name(BspPort port_num){
     }
 #endif
 
+}
+
+std::string SerialManager::get_port_display_name(BspPort port_num){
+    std::string name = get_port_name(port_num);
+#if defined(WIN32)
+    std::string friendly = get_com_port_friendly_name(port_num);
+    if (!friendly.empty()) {
+        name += " - " + friendly;
+    }
+#endif
+    return name;
 }
 
 bool SerialManager::comport_valid(){

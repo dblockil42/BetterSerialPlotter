@@ -90,6 +90,6 @@ else()
     add_executable(BetterSerialPlotter WIN32 src/main.cpp ${SRC_BSP} icon/BSP_icon.rc)
 endif()
 
-target_link_libraries(BetterSerialPlotter mahi::gui mahi::com)
+target_link_libraries(BetterSerialPlotter mahi::gui mahi::com setupapi)
 
 add_subdirectory(test)

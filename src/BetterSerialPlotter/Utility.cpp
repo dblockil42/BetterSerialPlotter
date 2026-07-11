@@ -4,6 +4,8 @@
 
 #if defined(WIN32)
 #include <Windows.h>
+#include <setupapi.h>
+#include <devguid.h>
 #else
     #include <filesystem>
     namespace fs = std::filesystem;
@@ -94,6 +96,46 @@ std::vector<int> get_serial_ports() //added function to find the present serial
     }
         
     return port_nums;
+}
+#endif
+
+#if defined(WIN32)
+std::string get_com_port_friendly_name(int port_num){
+    std::wstring target_port = L"COM" + std::to_wstring(port_num + 1);
+
+    HDEVINFO hdevinfo = SetupDiGetClassDevsW(&GUID_DEVCLASS_PORTS, 0, 0, DIGCF_PRESENT);
+    if (hdevinfo == INVALID_HANDLE_VALUE) return "";
+
+    SP_DEVINFO_DATA devinfo;
+    devinfo.cbSize = sizeof(SP_DEVINFO_DATA);
+
+    for (DWORD i = 0; SetupDiEnumDeviceInfo(hdevinfo, i, &devinfo); i++) {
+        HKEY hkey = SetupDiOpenDevRegKey(hdevinfo, &devinfo, DICS_FLAG_GLOBAL, 0, DIREG_DEV, KEY_READ);
+        if (hkey && hkey != INVALID_HANDLE_VALUE) {
+            WCHAR pn[256];
+            DWORD pn_size = sizeof(pn);
+            DWORD type = 0;
+            if (RegQueryValueExW(hkey, L"PortName", nullptr, &type, (PBYTE)pn, &pn_size) == ERROR_SUCCESS
+                && type == REG_SZ && target_port == pn) {
+                WCHAR desc[512];
+                DWORD desc_size = sizeof(desc);
+                if (SetupDiGetDeviceRegistryPropertyW(hdevinfo, &devinfo, SPDRP_FRIENDLYNAME,
+                                                       nullptr, (PBYTE)desc, sizeof(desc), nullptr)
+                    || SetupDiGetDeviceRegistryPropertyW(hdevinfo, &devinfo, SPDRP_DEVICEDESC,
+                                                        nullptr, (PBYTE)desc, sizeof(desc), nullptr)) {
+                    RegCloseKey(hkey);
+                    SetupDiDestroyDeviceInfoList(hdevinfo);
+                    int len = WideCharToMultiByte(CP_UTF8, 0, desc, -1, nullptr, 0, nullptr, nullptr);
+                    std::string result(len - 1, 0);
+                    WideCharToMultiByte(CP_UTF8, 0, desc, -1, &result[0], len, nullptr, nullptr);
+                    return result;
+                }
+            }
+            RegCloseKey(hkey);
+        }
+    }
+    SetupDiDestroyDeviceInfoList(hdevinfo);
+    return "";
 }
 #endif
 

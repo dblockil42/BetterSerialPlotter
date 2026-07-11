@@ -248,4 +248,8 @@ std::vector<std::string> get_serial_ports();
 std::vector<int> get_serial_ports();
 #endif
 
+#ifdef _WIN32
+std::string get_com_port_friendly_name(int port_num);
+#endif
+
 } // namespace bsp
