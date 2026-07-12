@@ -2,6 +2,7 @@
 #include <BetterSerialPlotter/BSP.hpp>
 #include <iostream>
 #include <codecvt>
+#include <cstring>
 #include <thread>
 #ifdef _WIN32
 #include <windows.h>
@@ -34,12 +35,94 @@ SerialManager& SerialManager::operator=(const SerialManager& serial_manager){
 void SerialManager::render(){
     constexpr ImGuiWindowFlags padding_flag = ImGuiWindowFlags_AlwaysUseWindowPadding;
 
-    ImGui::PushStyleColor(ImGuiCol_FrameBg, (comport_valid()) ? (serial_status ? gui->PalleteGreen : gui->PalleteRed) : gui->PalleteGray);
-    ImGui::PushStyleColor(ImGuiCol_Header, (comport_valid()) ? (serial_status ? gui->PalleteGreen : gui->PalleteRed) : gui->PalleteGray);
     ImGui::BeginChild("SerialSetup", ImVec2(-1, 36), false, padding_flag);
-    // comport selection
+
     ImGui::PushItemWidth(200);
-    if (ImGui::BeginCombo("##comport_select", ("Serial Port: " + ((comport_valid()) ? get_port_name(comport_num) : "")).c_str())){
+    if (!port_combo_.input_active()) {
+        port_combo_.set_text(get_port_name(comport_num).c_str());
+    }
+    bool port_color = port_combo_.input_active() ? false : (comport_valid() && strcmp(port_combo_.text(), get_port_name(comport_num).c_str()) == 0);
+    ImGui::PushStyleColor(ImGuiCol_FrameBg, port_color ? (serial_status ? gui->PalleteGreen : gui->PalleteRed) : gui->PalleteGray);
+    ImGui::PushStyleColor(ImGuiCol_Header, port_color ? (serial_status ? gui->PalleteGreen : gui->PalleteRed) : gui->PalleteGray);
+    port_combo_.draw_input("##comport");
+    if (port_combo_.committed()) {
+        std::string text(port_combo_.text());
+#ifdef _WIN32
+        if (text.size() > 3 && (text.substr(0, 3) == "COM" || text.substr(0, 3) == "com"))
+            text = text.substr(3);
+        try {
+            int new_port = std::stoi(text) - 1;
+            if (new_port != comport_num) {
+                if (serial_started) close_serial();
+                comport_num = new_port;
+                serial_status = false;
+                cycles_waited = 0;
+                begin_serial();
+                reset_read();
+            }
+        } catch (...) {}
+#elif defined(__APPLE__)
+        if (text != comport_num) {
+            if (serial_started) close_serial();
+            comport_num = text;
+            serial_status = false;
+            cycles_waited = 0;
+            begin_serial();
+            reset_read();
+        }
+#else
+        try {
+            int new_port = std::stoi(text);
+            if (new_port != comport_num) {
+                if (serial_started) close_serial();
+                comport_num = new_port;
+                serial_status = false;
+                cycles_waited = 0;
+                begin_serial();
+                reset_read();
+            }
+        } catch (...) {}
+#endif
+    }
+    ImGui::PopItemWidth();
+    ImGui::PopStyleColor();
+    ImGui::PopStyleColor();
+    ImGui::SameLine();
+    
+    ImGui::PushItemWidth(200);
+    if (!baud_combo_.input_active()) {
+        baud_combo_.set_text(std::to_string(baud_rate).c_str());
+    }
+    bool baud_color = baud_combo_.input_active() ? false : (baud_rate > 0 && strcmp(baud_combo_.text(), std::to_string(baud_rate).c_str()) == 0);
+    ImGui::PushStyleColor(ImGuiCol_FrameBg, baud_color ? (baud_status ? gui->PalleteGreen : gui->PalleteRed) : gui->PalleteGray);
+    ImGui::PushStyleColor(ImGuiCol_Header, baud_color ? (baud_status ? gui->PalleteGreen : gui->PalleteRed) : gui->PalleteGray);
+    baud_combo_.draw_input("##baud");
+    if (baud_combo_.committed()) {
+        int rate = 0;
+        try { rate = std::stoi(baud_combo_.text()); } catch (...) {}
+        if (rate > 0 && rate != baud_rate) {
+            close_serial();
+            baud_rate = rate;
+            baud_status = false;
+            cycles_waited = 0;
+            begin_serial();
+            reset_read();
+        }
+    }
+    ImGui::PopItemWidth();
+    ImGui::SameLine();
+    ImGui::PopStyleColor();
+    ImGui::PopStyleColor();
+    if (ImGui::Button("Close Comport")){
+        close_serial();
+        reset_read();
+    }
+
+    ImGui::EndChild();
+}
+
+void SerialManager::render_popup(){
+    if (port_combo_.begin_popup("##comport")){
         auto port_names = get_serial_ports();
         for (int i = 0; i < port_names.size(); i++){
             const bool com_is_selected = (comport_num == port_names[i]);
@@ -51,73 +134,23 @@ void SerialManager::render(){
                 begin_serial();
                 reset_read();
             }
+            if (com_is_selected) ImGui::SetItemDefaultFocus();
         }
-        ImGui::EndCombo();
+        port_combo_.end_popup();
     }
-    ImGui::PopItemWidth();
-    ImGui::PopStyleColor();
-    ImGui::PopStyleColor();
-    ImGui::SameLine();
-    
-    // baud rate select
-    ImGui::PushItemWidth(200);
-    ImGui::PushStyleColor(ImGuiCol_FrameBg, (baud_rate > 0) ? (baud_status ? gui->PalleteGreen : gui->PalleteRed) : gui->PalleteGray);
-    ImGui::PushStyleColor(ImGuiCol_Header, (baud_rate > 0) ? (baud_status ? gui->PalleteGreen : gui->PalleteRed) : gui->PalleteGray);
-    if (ImGui::BeginCombo("##baud_rate", ("Baud Rate: " + ((baud_rate >= 0) ? std::to_string(baud_rate) : "")).c_str())){
+    if (baud_combo_.begin_popup("##baud")){
         for (int i = 0; i < baud_rates.size(); i++){
-            // make sure custom baud isn't on for selection
-            const bool baud_is_selected = (baud_rate == baud_rates[i]) && !use_custom_baud;
-            if (ImGui::Selectable((std::to_string(baud_rates[i])).c_str(), baud_is_selected)){
-                use_custom_baud = false;
-                baud_rate = baud_rates[i];
-
+            const bool selected = (baud_rate == baud_rates[i]);
+            if (ImGui::Selectable(std::to_string(baud_rates[i]).c_str(), selected)){
                 close_serial();
+                baud_rate = baud_rates[i];
                 begin_serial();
                 reset_read();
-
             }
+            if (selected) ImGui::SetItemDefaultFocus();
         }
-        // extra option for custom baud rate
-        if (ImGui::Selectable(("Custom: " + std::to_string(custom_baud)).c_str(), use_custom_baud)){
-            use_custom_baud = true;
-            baud_rate = custom_baud;
-
-            close_serial();
-            begin_serial();
-            reset_read();
-        }
-        ImGui::EndCombo();
+        baud_combo_.end_popup();
     }
-    ImGui::PopItemWidth();
-    ImGui::SameLine();
-    ImGui::PopStyleColor();
-    ImGui::PopStyleColor();
-    // Only show this if the user has selected to use a custom baud rate
-    if(use_custom_baud){
-        ImGui::Text("Custom Baud: ");
-        ImGui::SameLine();
-        ImGui::PushItemWidth(150);
-        ImGui::InputInt("##custom_baud", &custom_baud_input);
-        ImGui::PopItemWidth();
-        ImGui::SameLine();
-        ImGui::PushItemWidth(200);
-        // Button press is required to actually use the custom baud rate
-        if(ImGui::Button("Set Custom Baud")){
-            custom_baud = custom_baud_input;
-            baud_rate = custom_baud;
-            close_serial();
-            begin_serial();
-            reset_read();
-        }
-        ImGui::PopItemWidth();
-        ImGui::SameLine();
-    }
-    if (ImGui::Button("Close Comport")){
-        close_serial();
-        reset_read();
-    }
-
-    ImGui::EndChild();
 }
 
 bool SerialManager::begin_serial(){

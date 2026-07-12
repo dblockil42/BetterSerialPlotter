@@ -1,6 +1,7 @@
 #pragma once
 
 #include <BetterSerialPlotter/Widget.hpp>
+#include <BetterSerialPlotter/EditableCombo.hpp>
 #include <Mahi/Com/SerialPort.hpp>
 #include <mutex>
 #ifdef _WIN32
@@ -54,6 +55,8 @@ public:
 
     /// render the appropriate imgui content for this portion of the gui
     void render();
+    /// render combo popups (call after plot renders, for z-order)
+    void render_popup();
     /// open a serial port with the comport_number of this class
     bool begin_serial();
     /// close a serial port if it is open, otherwise do nothing
@@ -85,6 +88,8 @@ private:
 #ifdef _WIN32
     HANDLE serial_thread_handle = NULL;
 #endif
+    EditableCombo port_combo_;
+    EditableCombo baud_combo_;
     // list of valid baudrates
     std::vector<int> baud_rates = {110,
                                    300,
@@ -102,9 +107,6 @@ private:
                                    128000,
                                    256000};
     
-    bool use_custom_baud = false;
-    int custom_baud = 9600;
-    int custom_baud_input = 9600;
 };
 
 } // namespace bsp

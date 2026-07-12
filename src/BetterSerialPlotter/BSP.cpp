@@ -111,6 +111,8 @@ constexpr ImGuiWindowFlags padding_flag = ImGuiWindowFlags_AlwaysUseWindowPaddin
         }
     }
 
+    serial_manager.render_popup();
+
     ImGui::EndGroup();
     
     ImGui::End();

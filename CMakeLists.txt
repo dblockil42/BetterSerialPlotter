@@ -69,6 +69,8 @@ set(SRC_BSP
     ${CMAKE_SOURCE_DIR}/src/BetterSerialPlotter/Widget.cpp
     ${CMAKE_SOURCE_DIR}/src/BetterSerialPlotter/DataManager.cpp
     ${CMAKE_SOURCE_DIR}/src/BetterSerialPlotter/DataPanel.cpp
+    ${CMAKE_SOURCE_DIR}/src/BetterSerialPlotter/EditableCombo.cpp
+    ${CMAKE_SOURCE_DIR}/src/BetterSerialPlotter/EditableComboLogic.cpp
     ${CMAKE_SOURCE_DIR}/src/BetterSerialPlotter/SerialManager.cpp
     ${CMAKE_SOURCE_DIR}/src/BetterSerialPlotter/PlotMonitor.cpp
     ${CMAKE_SOURCE_DIR}/src/BetterSerialPlotter/SerialMonitor.cpp
