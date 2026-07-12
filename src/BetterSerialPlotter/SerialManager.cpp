@@ -131,6 +131,8 @@ void SerialManager::render_popup(){
                     close_serial();
                 }
                 comport_num = port_names[i];
+                serial_status = false;
+                cycles_waited = 0;
                 begin_serial();
                 reset_read();
             }
@@ -144,6 +146,8 @@ void SerialManager::render_popup(){
             if (ImGui::Selectable(std::to_string(baud_rates[i]).c_str(), selected)){
                 close_serial();
                 baud_rate = baud_rates[i];
+                baud_status = false;
+                cycles_waited = 0;
                 begin_serial();
                 reset_read();
             }
