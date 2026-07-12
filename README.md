@@ -10,7 +10,10 @@ This is a fork of nathandunk's original BetterSerialPlotter that adds quite a fe
   - Replaced regex based parsing with custom manual parsing that's much faster (supports higher data rates than I can test now, previously data was dropped sometimes)
 - Added LOD hierarchy to support massive number of points without lag or visual difference. The current config is set to cut off at 50M points, but you can change that to use all the RAM you have. The acceleration data structure only requires single digit percent of memory overhead.
 - Saves and restores axis scaling via config now
-
+- Made dropdowns editable so that the com port and baud rate can be typed as well as selected
+- Added friendly com port names on Windows
+- Suppressed build warnings from 3rd party libraries
+- Fixed issue where a single message that didn't contain a value for a trace would cause all of that traces data to be deleted
 
 # Original Readme
 The **Better Serial Plotter** is a drop-in replacement for the arduino serial plotter. You should be able to use code exactly the same way that you would for your Serial Plotter applications, but work with the extended functionality of the Better Serial Plotter. Some beneficial features of the Better Serial plotter include:
