@@ -37,7 +37,8 @@ void EditableCombo::draw_input(const char* label) {
     if (ImGui::ArrowButton((std::string(label) + "_arrow").c_str(), ImGuiDir_Down)) {
         open_popup_ = true;
         logic_.on_activate();
-        ImGui::GetInputTextState(input_id_)->SelectAll();
+        ImGuiInputTextState* state = ImGui::GetInputTextState(input_id_);
+        if (state) state->SelectAll();
     }
 
     popup_pos_ = ImVec2(input_min_x, ImGui::GetItemRectMax().y);
