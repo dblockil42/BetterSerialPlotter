@@ -57,8 +57,8 @@ void SerialManager::render(){
                 comport_num = new_port;
                 serial_status = false;
                 cycles_waited = 0;
-                begin_serial();
-                reset_read();
+                //begin_serial();
+                //reset_read();
             }
         } catch (...) {}
 #elif defined(__APPLE__)
@@ -67,8 +67,8 @@ void SerialManager::render(){
             comport_num = text;
             serial_status = false;
             cycles_waited = 0;
-            begin_serial();
-            reset_read();
+            //begin_serial();
+            //reset_read();
         }
 #else
         try {
@@ -78,8 +78,8 @@ void SerialManager::render(){
                 comport_num = new_port;
                 serial_status = false;
                 cycles_waited = 0;
-                begin_serial();
-                reset_read();
+                //begin_serial();
+                //reset_read();
             }
         } catch (...) {}
 #endif
@@ -105,18 +105,18 @@ void SerialManager::render(){
             baud_rate = rate;
             baud_status = false;
             cycles_waited = 0;
-            begin_serial();
-            reset_read();
+            //begin_serial();
+            //reset_read();
         }
     }
     ImGui::PopItemWidth();
-    ImGui::SameLine();
-    ImGui::PopStyleColor();
-    ImGui::PopStyleColor();
-    if (ImGui::Button("Close Comport")){
-        close_serial();
-        reset_read();
-    }
+    // ImGui::SameLine();
+    // ImGui::PopStyleColor();
+    // ImGui::PopStyleColor();
+    // if (ImGui::Button("Close Comport")){
+    //     close_serial();
+    //     reset_read();
+    // }
 
     ImGui::EndChild();
 }
@@ -133,8 +133,8 @@ void SerialManager::render_popup(){
                 comport_num = port_names[i];
                 serial_status = false;
                 cycles_waited = 0;
-                begin_serial();
-                reset_read();
+                //begin_serial();
+                //reset_read();
             }
             if (com_is_selected) ImGui::SetItemDefaultFocus();
         }
@@ -148,8 +148,8 @@ void SerialManager::render_popup(){
                 baud_rate = baud_rates[i];
                 baud_status = false;
                 cycles_waited = 0;
-                begin_serial();
-                reset_read();
+                //begin_serial();
+                //reset_read();
             }
             if (selected) ImGui::SetItemDefaultFocus();
         }
@@ -196,8 +196,19 @@ void SerialManager::close_serial(){
     if (serial_port.is_open()) {
 #ifdef _WIN32
         if (serial_thread_handle) {
+            // CancelSynchronousIo(serial_thread_handle);
+            // WaitForSingleObject(serial_thread_handle, INFINITE);
+            // CloseHandle(serial_thread_handle);
+            // serial_thread_handle = NULL;
             CancelSynchronousIo(serial_thread_handle);
-            WaitForSingleObject(serial_thread_handle, INFINITE);
+
+            DWORD wait_result =
+                WaitForSingleObject(serial_thread_handle, 500);
+
+            if (wait_result == WAIT_TIMEOUT) {
+                std::cerr << "Warning: serial thread did not exit within 1 second.\n";
+            }
+
             CloseHandle(serial_thread_handle);
             serial_thread_handle = NULL;
         }
@@ -215,38 +226,91 @@ void SerialManager::reset_read(){
     read_once = false;
 }
 
+// void SerialManager::read_serial(){
+//     static unsigned char message[packet_size];
+//     while(serial_started){
+// #ifdef _WIN32
+//     int result = -1;
+//     __try {
+//             result = serial_port.wait_for_event();
+//         } __except(EXCEPTION_EXECUTE_HANDLER) {
+//             break;
+//         }
+//         if (result < 0) break;
+// #else
+//         int result = serial_port.wait_for_event();
+//         if (result < 0) break;
+// #endif
+//         int BytesRead = 0;
+//         do{
+//             BytesRead = serial_port.receive_data(message, packet_size);
+//             if(BytesRead > 0 ){
+//                 parse_buffer(message, BytesRead);
+//                 cycles_waited = 0;
+//                 serial_status = true;
+//             }
+//             else{
+//                 if (++cycles_waited > cycle_timeout) serial_status = false;
+//             }
+//         } while (BytesRead > 0 && serial_started);
+//         if (serial_started) {
+//             glfwPostEmptyEvent();
+//         }
+//     }
+// }
+
+
 void SerialManager::read_serial(){
     static unsigned char message[packet_size];
     while(serial_started){
 #ifdef _WIN32
-    int result = -1;
-    __try {
+        int result = -1;
+        __try {
             result = serial_port.wait_for_event();
-        } __except(EXCEPTION_EXECUTE_HANDLER) {
+        }
+        __except(EXCEPTION_EXECUTE_HANDLER) {
             break;
         }
-        if (result < 0) break;
+        if (result < 0)
+            break;
 #else
         int result = serial_port.wait_for_event();
-        if (result < 0) break;
+        if (result < 0)
+            break;
 #endif
         int BytesRead = 0;
-        do{
-            BytesRead = serial_port.receive_data(message, packet_size);
-            if(BytesRead > 0 ){
-                parse_buffer(message, BytesRead);
+        int read_count = 0;
+        do {
+            BytesRead =
+                serial_port.receive_data(
+                    message,
+                    packet_size
+                );
+            if (BytesRead > 0) {
+                parse_buffer(
+                    message,
+                    BytesRead
+                );
                 cycles_waited = 0;
                 serial_status = true;
             }
-            else{
-                if (++cycles_waited > cycle_timeout) serial_status = false;
+            else {
+                if (++cycles_waited > cycle_timeout)
+                    serial_status = false;
             }
-        } while (BytesRead > 0 && serial_started);
+            read_count++;
+        } while (
+            BytesRead > 0 &&
+            serial_started &&
+            read_count < 20
+        );
         if (serial_started) {
             glfwPostEmptyEvent();
         }
     }
 }
+
+
 
 void SerialManager::parse_buffer(unsigned char* buff, size_t buff_len){
     size_t seg_start = 0;

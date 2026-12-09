@@ -24,6 +24,8 @@ public:
     /// exports the data as a CSV
     void export_data();
 
+    void plot_in_matlab();
+
     std::vector<Plot> all_plots; // vector of plot objects
 
     bool paused = false;                                     // tracks whether the plots are paused

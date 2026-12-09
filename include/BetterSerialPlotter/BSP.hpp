@@ -12,6 +12,12 @@
 #include <Mahi/Util/Templates/RingBuffer.hpp>
 #include <Mahi/Util/Timing/Clock.hpp>
 #include <mutex>
+#ifdef _WIN32
+#include <windows.h>
+#endif
+
+#include <filesystem>
+
 
 namespace bsp{
 
@@ -28,6 +34,14 @@ public:
     bool verbose = false;
     int num_plots = 1;
     float time = 0;
+
+    // Timed acquisition settings
+    int acquisition_time_sec = 10;
+    bool acquisition_active = false;
+    bool data_actions_enabled = false;
+    bool allow_loadconfig_firsttime = true;
+    bool show_workflow_instructions = true;
+    int max_export_points = 10000;
 
     ImGuiIO io;
 

@@ -6,6 +6,12 @@
 #include <Mahi/Util/Random.hpp>
 #include <Mahi/Util/Print.hpp>
 #include <thread>
+#include "MatlabEngine.hpp"
+#include "MatlabDataArray.hpp"
+
+#ifdef _WIN32
+#include <Windows.h>
+#endif
 
 using namespace mahi::util;
 
@@ -57,7 +63,14 @@ void PlotMonitor::export_data(){
             return;
         }
 
-        auto num_samples = gui->get_all_data()[0].Data.size();
+        //auto num_samples = gui->get_all_data()[0].Data.size();
+        size_t total_samples = gui->get_all_data()[0].Data.size();
+
+        size_t num_samples = std::min(
+            total_samples,
+            static_cast<size_t>(gui->max_export_points)
+        );
+        size_t start_sample = total_samples - num_samples;
 
         mahi::util::print("Path: {}",filepath);
         
@@ -73,7 +86,8 @@ void PlotMonitor::export_data(){
         }
         
         // // add all of the data points
-        for (auto i = 0; i < num_samples; i++){
+        //for (auto i = 0; i < num_samples; i++){
+        for (size_t i = start_sample; i < total_samples; i++){
             std::vector<double> row;
             row.reserve(num_datas+1);
             row.push_back(gui->get_all_data()[0].Data[i].x);
@@ -85,6 +99,166 @@ void PlotMonitor::export_data(){
         
         csv_write_row(filepath, headers);
         csv_append_rows(filepath, all_rows);
+    }
+}
+
+void PlotMonitor::plot_in_matlab(){
+
+    // ------------------------------------------------------------
+    // Look for an existing shared MATLAB session
+    // ------------------------------------------------------------
+    std::vector<matlab::engine::String> matlab_sessions;
+
+    try {
+        matlab_sessions = matlab::engine::findMATLAB();
+    }
+    catch (...) {
+        MessageBoxA(
+            NULL,
+            "Unable to communicate with MATLAB.",
+            "Better Serial Plotter",
+            MB_OK | MB_ICONERROR
+        );
+        return;
+    }
+
+    if (matlab_sessions.empty()){
+        MessageBoxA(
+            NULL,
+            "MATLAB is not available.\n\n"
+            "Start MATLAB and enter:\n\n"
+            "matlab.engine.shareEngine",
+            "Plot in Matlab",
+            MB_OK | MB_ICONINFORMATION
+        );
+        return;
+    }
+
+    // ------------------------------------------------------------
+    // Check that data exists
+    // ------------------------------------------------------------
+    auto &all_data = gui->get_all_data();
+    size_t num_datas = all_data.size();
+
+    if (num_datas == 0){
+        MessageBoxA(
+            NULL,
+            "There is no data to send to MATLAB.",
+            "Plot in Matlab",
+            MB_OK | MB_ICONINFORMATION
+        );
+        return;
+    }
+
+    size_t total_samples = all_data[0].Data.size();
+
+    size_t num_samples = std::min(
+        total_samples,
+        static_cast<size_t>(gui->max_export_points)
+    );
+
+    size_t start_sample = total_samples - num_samples;
+
+    try {
+
+        // --------------------------------------------------------
+        // Connect to MATLAB
+        // --------------------------------------------------------
+        std::unique_ptr<matlab::engine::MATLABEngine> matlabPtr =
+            matlab::engine::connectMATLAB(matlab_sessions[0]);
+
+        matlab::data::ArrayFactory factory;
+
+        // --------------------------------------------------------
+        // BSP_time
+        // --------------------------------------------------------
+        std::vector<double> time_data;
+        time_data.reserve(num_samples);
+
+        for (size_t i = start_sample; i < total_samples; i++){
+            time_data.push_back(all_data[0].Data[i].x);
+        }
+
+        auto matlab_time =
+            factory.createArray<double>(
+                {num_samples, static_cast<size_t>(1)},
+                time_data.data(),
+                time_data.data() + time_data.size()
+            );
+
+        matlabPtr->setVariable(u"BSP_time", matlab_time);
+
+        // --------------------------------------------------------
+        // BSP_data1, BSP_data2, BSP_data3, ...
+        // --------------------------------------------------------
+        for (size_t channel = 0; channel < num_datas; channel++){
+
+            std::vector<double> channel_data;
+            channel_data.reserve(num_samples);
+
+            for (size_t i = start_sample; i < total_samples; i++){
+                channel_data.push_back(
+                    all_data[channel].Data[i].y
+                );
+            }
+
+            auto matlab_data =
+                factory.createArray<double>(
+                    {num_samples, static_cast<size_t>(1)},
+                    channel_data.data(),
+                    channel_data.data() + channel_data.size()
+                );
+
+            std::string variable_name =
+                "BSP_data" + std::to_string(channel + 1);
+
+            std::u16string matlab_variable_name(
+                variable_name.begin(),
+                variable_name.end()
+            );
+
+            matlabPtr->setVariable(
+                matlab_variable_name,
+                matlab_data
+            );
+        }
+
+        // --------------------------------------------------------
+        // Plot every data column
+        // --------------------------------------------------------
+        matlabPtr->eval(
+            u"figure; hold on; grid on;"
+        );
+
+        for (size_t channel = 0; channel < num_datas; channel++){
+
+            std::string plot_command =
+                "plot(BSP_time, BSP_data" +
+                std::to_string(channel + 1) +
+                ");";
+
+            std::u16string matlab_plot_command(
+                plot_command.begin(),
+                plot_command.end()
+            );
+
+            matlabPtr->eval(matlab_plot_command);
+        }
+
+        matlabPtr->eval(
+            u"xlabel('Time (sec)'); "
+            u"hold off;"
+        );
+    }
+
+    catch (const std::exception& e){
+
+        MessageBoxA(
+            NULL,
+            e.what(),
+            "MATLAB Error",
+            MB_OK | MB_ICONERROR
+        );
     }
 }
 

@@ -11,16 +11,27 @@ void from_json(const nlohmann::json& j, ImVec2& v){
 
 // BSP
 void bsp::to_json(nlohmann::json& j, const BSPData& bsp_data){
-    j = nlohmann::json{{"all_data",       bsp_data.all_data}, 
-                       {"serial_manager", bsp_data.serial_manager}, 
-                       {"plot_monitor",   bsp_data.plot_monitor},
-                       {"all_data_info",  bsp_data.all_data_info}};
+    j = nlohmann::json{
+        {"all_data",             bsp_data.all_data},
+        {"serial_manager",       bsp_data.serial_manager},
+        {"plot_monitor",         bsp_data.plot_monitor},
+        {"all_data_info",        bsp_data.all_data_info},
+        {"max_export_points",    bsp_data.max_export_points},
+        {"acquisition_time_sec", bsp_data.acquisition_time_sec}
+    };
 }
+
 void bsp::from_json(const nlohmann::json& j, BSPData& bsp_data){
     j.at("all_data").get_to(bsp_data.all_data);
     j.at("serial_manager").get_to(bsp_data.serial_manager);
     j.at("plot_monitor").get_to(bsp_data.plot_monitor);
     j.at("all_data_info").get_to(bsp_data.all_data_info);
+
+    if (j.contains("max_export_points"))
+        j.at("max_export_points").get_to(bsp_data.max_export_points);
+
+    if (j.contains("acquisition_time_sec"))
+        j.at("acquisition_time_sec").get_to(bsp_data.acquisition_time_sec);
 }
 
 // ScrollingData

@@ -45,7 +45,23 @@ void BSP::update(){
         data_manager.sync();
     }
 
-    time = static_cast<float>(program_clock.get_elapsed_time().as_seconds());
+    if (acquisition_active) {
+
+        time = static_cast<float>(
+            program_clock.get_elapsed_time().as_seconds()
+        );
+
+        if (time >= static_cast<float>(acquisition_time_sec)) {
+
+            // Stop the plot exactly at the requested acquisition time
+            time = static_cast<float>(acquisition_time_sec);
+
+            acquisition_active = false;
+            serial_manager.close_serial();
+            data_actions_enabled = true;
+            allow_loadconfig_firsttime = false;
+        }
+    }
 
     if (glfwGetWindowAttrib(m_window, GLFW_ICONIFIED)) {
         while (glfwGetWindowAttrib(m_window, GLFW_ICONIFIED))
@@ -76,31 +92,182 @@ constexpr ImGuiWindowFlags padding_flag = ImGuiWindowFlags_AlwaysUseWindowPaddin
     ImGui::BeginGroup();
     serial_manager.render();
 
-    bool was_paused = plot_monitor.paused;
-    if (ImGui::Button("Plot All Data")) plot_monitor.plot_all_data(); ImGui::SameLine();
-    if (ImGui::Button(plot_monitor.paused ? "Resume" : "Pause")) plot_monitor.paused = !plot_monitor.paused; ImGui::SameLine();
-    if (ImGui::Button("Export CSV")) plot_monitor.export_data(); 
+    // bool was_paused = plot_monitor.paused;
+    // if (ImGui::Button("Plot All Data")) plot_monitor.plot_all_data(); ImGui::SameLine();
+    // if (ImGui::Button(plot_monitor.paused ? "Resume" : "Pause")) plot_monitor.paused = !plot_monitor.paused; ImGui::SameLine();
+    // if (ImGui::Button("Export CSV")) plot_monitor.export_data(); 
+    // ImGui::SameLine();
+    // if (ImGui::Button("Save Config")) serialize();
+    // ImGui::SameLine();
+    // if (ImGui::Button("Load Config")) deserialize();
+    //bool was_paused = plot_monitor.paused;
+    ImGui::BeginDisabled(acquisition_active);
+    if (ImGui::Button("Start Acquisition")) {
+        // Clear old data and restart plot time
+        show_workflow_instructions = false;
+
+        serial_manager.reset_read();
+        time = 0.0f;
+        program_clock.restart();
+
+        data_actions_enabled = false;
+        allow_loadconfig_firsttime = false;
+        // Open the port if it is currently closed
+        if (!serial_manager.serial_started) {
+            serial_manager.begin_serial();
+        }
+        acquisition_active = serial_manager.serial_started;
+    }
+    ImGui::EndDisabled();
     ImGui::SameLine();
-    if (ImGui::Button("Save Config")) serialize();
+    if (ImGui::Button("Stop / Close Comport")) {
+        acquisition_active = false;
+        serial_manager.close_serial();
+        data_actions_enabled = true;
+        allow_loadconfig_firsttime = false;
+    }
     ImGui::SameLine();
-    if (ImGui::Button("Load Config")) deserialize();
+
+    if (ImGui::Button("Plot All Data"))
+        plot_monitor.plot_all_data();
+
     ImGui::SameLine();
+    ImGui::BeginDisabled(!data_actions_enabled);
+    if (ImGui::Button("Export CSV"))
+        plot_monitor.export_data();
+    ImGui::EndDisabled();
+
+    ImGui::SameLine();
+    ImGui::BeginDisabled(!data_actions_enabled);
+    if (ImGui::Button("Plot in Matlab"))
+        plot_monitor.plot_in_matlab();
+    ImGui::EndDisabled();
+
+    ImGui::BeginDisabled(!data_actions_enabled);    
+    ImGui::SameLine();
+    if (ImGui::Button("Save Config"))
+        serialize();
+    ImGui::EndDisabled();
+
+    ImGui::BeginDisabled((!data_actions_enabled) && (!allow_loadconfig_firsttime));    
+    ImGui::SameLine();
+    if (ImGui::Button("Load Config"))
+        deserialize();
+    ImGui::EndDisabled();
+
+    ImGui::SameLine();
+    ImGui::BeginDisabled(acquisition_active);
+    ImGui::PushItemWidth(100);
+    ImGui::InputInt("Acquisition Time (sec)", &acquisition_time_sec);
+    ImGui::PopItemWidth();
+    ImGui::EndDisabled();
+
+    if (acquisition_active) {
+        float remaining =
+            static_cast<float>(acquisition_time_sec) - time;
+        if (remaining < 0.0f)
+            remaining = 0.0f;
+        ImGui::SameLine();
+        ImGui::Text(
+            "Acquiring - %.1f sec remaining",
+            remaining
+        );
+    }
+    else {
+        ImGui::SameLine();
+        if (serial_manager.serial_started)
+            ImGui::Text("Serial connected");
+        else
+            ImGui::Text("Serial disconnected");
+    }
+
+    if (acquisition_time_sec < 1)
+        acquisition_time_sec = 1;
+
     ImGui::SetCursorPosX(ImGui::GetWindowContentRegionMax().x - ImGui::CalcTextSize("Points: 0000000").x);
     int total_points = 0;
     for (const auto& d : data_manager.get_all_data())
         total_points += d.Data.size();
     ImGui::Text("Points: %d", total_points);
-    if (plot_monitor.paused && !was_paused){
-        for (auto &plot : plot_monitor.all_plots){
-            plot.update_paused_data();
-        }
-        plot_monitor.paused_time = time;
-    }
+
+    ImGui::BeginDisabled(acquisition_active);
+    ImGui::PushItemWidth(120);
+    ImGui::InputInt("Max Points", &max_export_points);
+    ImGui::PopItemWidth();
+    ImGui::EndDisabled();
+    if (max_export_points < 100)
+        max_export_points = 100;
     
-    if(serial_manager.baud_status){
+//    if(serial_manager.baud_status){
         if (ImGui::BeginTabBar("MainAreaTabs")){
+            // if (ImGui::BeginTabItem("Plots")){
+            //     plot_monitor.render();
+            //     ImGui::EndTabItem();
+            // }
             if (ImGui::BeginTabItem("Plots")){
-                plot_monitor.render();
+
+                if (show_workflow_instructions) {
+
+                    ImGui::Spacing();
+
+                    ImGui::Text("Standard Work Flow:");
+                    ImGui::Spacing();
+
+                    ImGui::TextWrapped(
+                        "1. Get your F28379D code running and sending data over the serial port."
+                    );
+
+                    ImGui::Spacing();
+
+                    ImGui::TextWrapped(
+                        "2. Select the COM port."
+                    );
+
+                    ImGui::Spacing();
+
+                    ImGui::TextWrapped(
+                        "3. Press Start Acquisition."
+                        "You should see data values changing in the up left of this window."
+                    );
+
+                    ImGui::Spacing();
+
+                    ImGui::TextWrapped(
+                        "4. Click Plot All Data. To plot all of your data in one plot"
+                        "If you have Loaded a Previous Configuration you would not need this step"
+                    );
+
+                    ImGui::Spacing();
+
+                    ImGui::TextWrapped(
+                        "5. Set up which data signals you would like to plot and create additional plots, 'Add Plot' button, if needed. "
+                        "You can also adjust the Acquisition Time and Max Points collected."
+                        "10000 points at 0.005 sample period is 50 seconds."
+                    );
+
+                    ImGui::Spacing();
+
+                    ImGui::TextWrapped(
+                        "6. In MATLAB, run setupBetterSerialPlotter.m."
+                    );
+
+                    ImGui::Spacing();
+
+                    ImGui::TextWrapped(
+                        "7. When the BSP plots are set up the way you want, press Plot in Matlab to send the data to MATLAB."
+                    );
+
+                    ImGui::Spacing();
+
+                    ImGui::TextWrapped(
+                        "8. If you would like to reuse your plot setup later, press Save Config. "
+                        "On a future run of BSP, press Load Config to restore that setup."
+                    );
+                }
+                else {
+                    plot_monitor.render();
+                }
+
                 ImGui::EndTabItem();
             }
             if (ImGui::BeginTabItem("SerialMonitor")){
@@ -109,7 +276,7 @@ constexpr ImGuiWindowFlags padding_flag = ImGuiWindowFlags_AlwaysUseWindowPaddin
             }
             ImGui::EndTabBar();
         }
-    }
+//    }
 
     serial_manager.render_popup();
 
@@ -151,23 +318,79 @@ std::unordered_map<char,DataInfo>& BSP::get_all_data_info(){
     return data_manager.get_all_data_info();
 }
 
+std::string get_executable_directory()
+{
+#ifdef _WIN32
+    char path[MAX_PATH];
+
+    DWORD length = GetModuleFileNameA(
+        NULL,
+        path,
+        MAX_PATH
+    );
+
+    if (length == 0)
+        return "";
+
+    return std::filesystem::path(path)
+        .parent_path()
+        .string();
+#else
+    return "";
+#endif
+}
+
+
+// void BSP::serialize(){
+//     std::string filepath;
+//     auto result = mahi::gui::save_dialog(filepath, {{"Config File", "json"}}, "", "bsp_config");
+//     if (result == mahi::gui::DialogResult::DialogOkay){
+//         mahi::util::print("Path: {}",filepath);
+        
+//         BSPData bsp_data;
+
+//         // std::cout << bsp_data.serial_manager.comport_num << ", " << bsp_data.serial_manager.baud_rate << std::endl;
+
+//         {
+//             std::lock_guard<std::mutex> lock(mtx);
+//             // std::cout << "pre this" << std::endl;
+//             bsp_data = BSPData(this);
+//             // std::cout << "post this" << std::endl;
+
+//             // std::cout << bsp_data.serial_manager.comport_num << ", " << bsp_data.serial_manager.baud_rate << std::endl;
+//         }
+
+//         nlohmann::json j_out;
+
+//         j_out["bsp_data"] = bsp_data;
+
+//         std::ofstream ofile(filepath);
+        
+//         ofile << j_out;
+
+//         ofile.close();
+//     }
+// }
+
 void BSP::serialize(){
     std::string filepath;
-    auto result = mahi::gui::save_dialog(filepath, {{"Config File", "json"}}, "", "bsp_config");
+    std::string default_path = get_executable_directory();
+
+    auto result = mahi::gui::save_dialog(
+        filepath,
+        {{"Config File", "json"}},
+        default_path,
+        "bsp_config"
+    );
+
     if (result == mahi::gui::DialogResult::DialogOkay){
         mahi::util::print("Path: {}",filepath);
         
         BSPData bsp_data;
 
-        // std::cout << bsp_data.serial_manager.comport_num << ", " << bsp_data.serial_manager.baud_rate << std::endl;
-
         {
             std::lock_guard<std::mutex> lock(mtx);
-            // std::cout << "pre this" << std::endl;
             bsp_data = BSPData(this);
-            // std::cout << "post this" << std::endl;
-
-            // std::cout << bsp_data.serial_manager.comport_num << ", " << bsp_data.serial_manager.baud_rate << std::endl;
         }
 
         nlohmann::json j_out;
@@ -183,7 +406,14 @@ void BSP::serialize(){
 }
 
 void BSP::deserialize(){
-    auto result = mahi::gui::open_dialog(deserialize_filepath, {{"Config File", "json"}});
+    std::string default_path = get_executable_directory();
+
+    auto result = mahi::gui::open_dialog(
+        deserialize_filepath,
+        {{"Config File", "json"}},
+        default_path
+    );
+
     if (result == mahi::gui::DialogResult::DialogOkay){
         std::lock_guard<std::mutex> lock(mtx);
         mahi::util::print("Path: {}",deserialize_filepath);
@@ -194,6 +424,7 @@ void BSP::deserialize(){
 void BSP::complete_deserialize(){
     serial_manager.close_serial();
 
+    show_workflow_instructions = false;
     std::ifstream ifile(deserialize_filepath);
     nlohmann::json j_in;
     ifile >> j_in;
@@ -203,7 +434,8 @@ void BSP::complete_deserialize(){
 
     data_manager.replace_all(bsp_data.all_data);
     data_manager.replace_info(bsp_data.all_data_info);
-
+    max_export_points = bsp_data.max_export_points;
+    acquisition_time_sec = bsp_data.acquisition_time_sec;
     plot_monitor = bsp_data.plot_monitor;
     plot_monitor.gui = this;
     for (auto &plot : plot_monitor.all_plots)
@@ -211,16 +443,34 @@ void BSP::complete_deserialize(){
         plot.plot_monitor = &plot_monitor;
     }
 
+
     serial_manager = bsp_data.serial_manager;
     serial_manager.gui = this;
-    serial_manager.serial_started = true;
-    // this is to try to use the comport
-    serial_manager.comport_num = bsp_data.serial_manager.comport_num;
-    serial_manager.baud_rate = bsp_data.serial_manager.baud_rate;
-    serial_manager.begin_serial();
-    serial_manager.reset_read();
 
-    program_clock.restart();
+    serial_manager.serial_started = false;
+
+    serial_manager.comport_num =
+        bsp_data.serial_manager.comport_num;
+
+    serial_manager.baud_rate =
+        bsp_data.serial_manager.baud_rate;
+
+    serial_manager.serial_status = false;
+    //serial_manager.baud_status = false;
+
+    acquisition_active = false;
+    data_actions_enabled = false;
+    allow_loadconfig_firsttime = false;
+
+    // serial_manager = bsp_data.serial_manager;
+    // serial_manager.gui = this;
+    // serial_manager.serial_started = true;
+    // // this is to try to use the comport
+    // serial_manager.comport_num = bsp_data.serial_manager.comport_num;
+    // serial_manager.baud_rate = bsp_data.serial_manager.baud_rate;
+    // serial_manager.begin_serial();
+    // serial_manager.reset_read();
+    //program_clock.restart();
     std::cout << "done deserializing";
 }
 

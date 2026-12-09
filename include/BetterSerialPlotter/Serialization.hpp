@@ -17,19 +17,21 @@ struct BSPData{
         all_data(bsp->get_all_data()),
         serial_manager(bsp->serial_manager),
         plot_monitor(bsp->plot_monitor),
-        all_data_info(bsp->get_all_data_info())
-        {
-            // std::cout << "BSP non-default: " << serial_manager.comport_num << std::endl;
-        }
+        all_data_info(bsp->get_all_data_info()),
+        max_export_points(bsp->max_export_points),
+        acquisition_time_sec(bsp->acquisition_time_sec)
+    {
+    }
         
     BSPData():
         all_data(),
         serial_manager(),
         plot_monitor(),
-        all_data_info()
-        {
-            // std::cout << "BSP default: " << serial_manager.comport_num << std::endl;
-        }
+        all_data_info(),
+        max_export_points(10000),
+        acquisition_time_sec(50)
+    {
+    }
 
     // BSPData(const BSPData& bsp_data):
     //     all_data(bsp_data.all_data),
@@ -43,6 +45,9 @@ struct BSPData{
     SerialManager serial_manager;
     PlotMonitor plot_monitor;
     std::unordered_map<char,DataInfo> all_data_info;
+
+    int max_export_points;
+    int acquisition_time_sec;
 };
 
 // all of these need to be in the bsp namespace because the to_json

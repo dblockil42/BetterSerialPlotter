@@ -92,6 +92,25 @@ else()
     add_executable(BetterSerialPlotter WIN32 src/main.cpp ${SRC_BSP} icon/BSP_icon.rc)
 endif()
 
-target_link_libraries(BetterSerialPlotter mahi::gui mahi::com setupapi)
+# MATLAB Engine API for C++
+set(MATLAB_ROOT "C:/Program Files/MATLAB/R2026a")
 
-add_subdirectory(test)
+target_include_directories(BetterSerialPlotter PRIVATE
+    "${MATLAB_ROOT}/extern/include"
+)
+
+target_link_directories(BetterSerialPlotter PRIVATE
+    "${MATLAB_ROOT}/extern/lib/win64/microsoft"
+)
+
+# target_link_libraries(BetterSerialPlotter mahi::gui mahi::com setupapi)
+target_link_libraries(
+    BetterSerialPlotter
+    mahi::gui
+    mahi::com
+    setupapi
+    libMatlabEngine
+    libMatlabDataArray
+)
+
+# add_subdirectory(test)
