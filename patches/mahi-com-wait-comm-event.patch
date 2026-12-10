@@ -57,9 +57,9 @@ index 4f09aa1..98e6d25 100644
 +  pfd.events = POLLIN;
 +  int ret;
 +  do {
-+    ret = poll(&pfd, 1, -1);
++    ret = poll(&pfd, 1, 100);
 +  } while (ret < 0 && errno == EINTR);
-+  return ret;
++  return (ret > 0 && (pfd.revents & (POLLERR | POLLHUP | POLLNVAL))) ? -1 : ret;
 +#endif
 +}
 +

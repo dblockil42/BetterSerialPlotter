@@ -1,6 +1,11 @@
 #include <codecvt>
 #include <locale>
 #include <iostream>
+#include <filesystem>
+#include <system_error>
+#ifdef _WIN32
+#include <windows.h>
+#endif
 #include <BetterSerialPlotter/BSP.hpp>
 #include <BetterSerialPlotter/Utility.hpp>
 #include <Mahi/Gui.hpp>
@@ -58,14 +63,17 @@ void BSP::update(){
 
             acquisition_active = false;
             serial_manager.close_serial();
+            {
+                std::lock_guard<std::mutex> lock(serial_manager.mtx);
+                data_manager.sync();
+            }
             data_actions_enabled = true;
             allow_loadconfig_firsttime = false;
         }
     }
 
     if (glfwGetWindowAttrib(m_window, GLFW_ICONIFIED)) {
-        while (glfwGetWindowAttrib(m_window, GLFW_ICONIFIED))
-            glfwWaitEvents();
+        glfwWaitEventsTimeout(0.05);
         return;
     }
 
@@ -90,7 +98,9 @@ constexpr ImGuiWindowFlags padding_flag = ImGuiWindowFlags_AlwaysUseWindowPaddin
     ImGui::SameLine();
     
     ImGui::BeginGroup();
+    ImGui::BeginDisabled(acquisition_active);
     serial_manager.render();
+    ImGui::EndDisabled();
 
     // bool was_paused = plot_monitor.paused;
     // if (ImGui::Button("Plot All Data")) plot_monitor.plot_all_data(); ImGui::SameLine();
@@ -104,8 +114,6 @@ constexpr ImGuiWindowFlags padding_flag = ImGuiWindowFlags_AlwaysUseWindowPaddin
     ImGui::BeginDisabled(acquisition_active);
     if (ImGui::Button("Start Acquisition")) {
         // Clear old data and restart plot time
-        show_workflow_instructions = false;
-
         serial_manager.reset_read();
         time = 0.0f;
         program_clock.restart();
@@ -117,12 +125,18 @@ constexpr ImGuiWindowFlags padding_flag = ImGuiWindowFlags_AlwaysUseWindowPaddin
             serial_manager.begin_serial();
         }
         acquisition_active = serial_manager.serial_started;
+        if (acquisition_active)
+            show_workflow_instructions = false;
     }
     ImGui::EndDisabled();
     ImGui::SameLine();
     if (ImGui::Button("Stop / Close Comport")) {
         acquisition_active = false;
         serial_manager.close_serial();
+        {
+            std::lock_guard<std::mutex> lock(serial_manager.mtx);
+            data_manager.sync();
+        }
         data_actions_enabled = true;
         allow_loadconfig_firsttime = false;
     }
@@ -138,7 +152,11 @@ constexpr ImGuiWindowFlags padding_flag = ImGuiWindowFlags_AlwaysUseWindowPaddin
     ImGui::EndDisabled();
 
     ImGui::SameLine();
+#ifdef BSP_ENABLE_MATLAB
     ImGui::BeginDisabled(!data_actions_enabled);
+#else
+    ImGui::BeginDisabled(true);
+#endif
     if (ImGui::Button("Plot in Matlab"))
         plot_monitor.plot_in_matlab();
     ImGui::EndDisabled();
@@ -149,7 +167,7 @@ constexpr ImGuiWindowFlags padding_flag = ImGuiWindowFlags_AlwaysUseWindowPaddin
         serialize();
     ImGui::EndDisabled();
 
-    ImGui::BeginDisabled((!data_actions_enabled) && (!allow_loadconfig_firsttime));    
+    ImGui::BeginDisabled(acquisition_active);    
     ImGui::SameLine();
     if (ImGui::Button("Load Config"))
         deserialize();
@@ -220,33 +238,34 @@ constexpr ImGuiWindowFlags padding_flag = ImGuiWindowFlags_AlwaysUseWindowPaddin
                     ImGui::Spacing();
 
                     ImGui::TextWrapped(
-                        "2. Select the COM port."
+                        "2. Select the serial port (COM on Windows, ttyS or ttyUSB on Linux)."
                     );
 
                     ImGui::Spacing();
 
                     ImGui::TextWrapped(
-                        "3. Press Start Acquisition."
-                        "You should see data values changing in the up left of this window."
+                        "3. Press Start Acquisition. "
+                        "You should see data values changing in the upper left of this window."
                     );
 
                     ImGui::Spacing();
 
                     ImGui::TextWrapped(
-                        "4. Click Plot All Data. To plot all of your data in one plot"
-                        "If you have Loaded a Previous Configuration you would not need this step"
+                        "4. Click Plot All Data to plot all of your data in one plot. "
+                        "If you loaded a previous configuration, you may not need this step."
                     );
 
                     ImGui::Spacing();
 
                     ImGui::TextWrapped(
                         "5. Set up which data signals you would like to plot and create additional plots, 'Add Plot' button, if needed. "
-                        "You can also adjust the Acquisition Time and Max Points collected."
-                        "10000 points at 0.005 sample period is 50 seconds."
+                        "Before the next acquisition, you can adjust Acquisition Time and Max Points for export. "
+                        "10000 samples at a 0.005 second sample period represent approximately 50 seconds."
                     );
 
                     ImGui::Spacing();
 
+#ifdef BSP_ENABLE_MATLAB
                     ImGui::TextWrapped(
                         "6. In MATLAB, run setupBetterSerialPlotter.m."
                     );
@@ -257,10 +276,19 @@ constexpr ImGuiWindowFlags padding_flag = ImGuiWindowFlags_AlwaysUseWindowPaddin
                         "7. When the BSP plots are set up the way you want, press Plot in Matlab to send the data to MATLAB."
                     );
 
+#else
+                    ImGui::TextWrapped("6. Use Export CSV to save your data. MATLAB support is not enabled in this build.");
+#endif
+
                     ImGui::Spacing();
 
                     ImGui::TextWrapped(
-                        "8. If you would like to reuse your plot setup later, press Save Config. "
+#ifdef BSP_ENABLE_MATLAB
+                        "8. "
+#else
+                        "7. "
+#endif
+                        "If you would like to reuse your plot setup later, press Save Config. "
                         "On a future run of BSP, press Load Config to restore that setup."
                     );
                 }
@@ -278,7 +306,8 @@ constexpr ImGuiWindowFlags padding_flag = ImGuiWindowFlags_AlwaysUseWindowPaddin
         }
 //    }
 
-    serial_manager.render_popup();
+    if (!acquisition_active)
+        serial_manager.render_popup();
 
     ImGui::EndGroup();
     
@@ -318,7 +347,7 @@ std::unordered_map<char,DataInfo>& BSP::get_all_data_info(){
     return data_manager.get_all_data_info();
 }
 
-std::string get_executable_directory()
+static std::string get_executable_directory()
 {
 #ifdef _WIN32
     char path[MAX_PATH];
@@ -329,12 +358,17 @@ std::string get_executable_directory()
         MAX_PATH
     );
 
-    if (length == 0)
+    if (length == 0 || length >= MAX_PATH)
         return "";
 
     return std::filesystem::path(path)
         .parent_path()
         .string();
+#elif defined(__linux__)
+    std::error_code ec;
+    const auto path = std::filesystem::read_symlink("/proc/self/exe", ec);
+    if (ec) return "";
+    return path.parent_path().string();
 #else
     return "";
 #endif
@@ -456,7 +490,8 @@ void BSP::complete_deserialize(){
         bsp_data.serial_manager.baud_rate;
 
     serial_manager.serial_status = false;
-    //serial_manager.baud_status = false;
+    serial_manager.baud_status = false;
+    time = 0.0f;
 
     acquisition_active = false;
     data_actions_enabled = false;

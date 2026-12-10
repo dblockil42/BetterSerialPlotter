@@ -4,6 +4,8 @@
 #include <codecvt>
 #include <cstring>
 #include <thread>
+#include <chrono>
+#include <cstdlib>
 #ifdef _WIN32
 #include <windows.h>
 #include <cstdlib>
@@ -19,6 +21,10 @@ SerialManager::SerialManager(BSP* gui_):
 SerialManager::SerialManager(): 
     serial_port()
     {}
+
+SerialManager::~SerialManager(){
+    close_serial();
+}
 
 SerialManager::SerialManager(const SerialManager& serial_manager):
     serial_port(),
@@ -53,7 +59,7 @@ void SerialManager::render(){
         try {
             int new_port = std::stoi(text) - 1;
             if (new_port != comport_num) {
-                if (serial_started) close_serial();
+                close_serial();
                 comport_num = new_port;
                 serial_status = false;
                 cycles_waited = 0;
@@ -63,7 +69,7 @@ void SerialManager::render(){
         } catch (...) {}
 #elif defined(__APPLE__)
         if (text != comport_num) {
-            if (serial_started) close_serial();
+            close_serial();
             comport_num = text;
             serial_status = false;
             cycles_waited = 0;
@@ -74,7 +80,7 @@ void SerialManager::render(){
         try {
             int new_port = std::stoi(text);
             if (new_port != comport_num) {
-                if (serial_started) close_serial();
+                close_serial();
                 comport_num = new_port;
                 serial_status = false;
                 cycles_waited = 0;
@@ -110,6 +116,7 @@ void SerialManager::render(){
         }
     }
     ImGui::PopItemWidth();
+    ImGui::PopStyleColor(2);
     // ImGui::SameLine();
     // ImGui::PopStyleColor();
     // ImGui::PopStyleColor();
@@ -127,9 +134,7 @@ void SerialManager::render_popup(){
         for (int i = 0; i < port_names.size(); i++){
             const bool com_is_selected = (comport_num == port_names[i]);
             if (ImGui::Selectable(get_port_display_name(port_names[i]).c_str(), com_is_selected)){
-                if (serial_started){
-                    close_serial();
-                }
+                close_serial();
                 comport_num = port_names[i];
                 serial_status = false;
                 cycles_waited = 0;
@@ -158,63 +163,50 @@ void SerialManager::render_popup(){
 }
 
 bool SerialManager::begin_serial(){
-    serial_started = false;
-
-    try{
+    close_serial();
+    if (!comport_valid()) return false;
+    serial_status = false;
+    baud_status = false;
+    cycles_waited = 0;
+    try {
 #ifdef __APPLE__
-        serial_started = serial_port.open(comport_num,baud_rate);
+        if (!serial_port.open(comport_num, baud_rate)) return false;
 #else
-        serial_started = serial_port.open((mahi::com::Port)(comport_num),baud_rate);
+        if (!serial_port.open(static_cast<mahi::com::Port>(comport_num), baud_rate)) return false;
 #endif
         serial_port.flush_RXTX();
+        serial_started = true;
+        serial_thread = std::thread([this] { read_serial(); });
     }
-    catch(const std::exception& e){
+    catch (const std::exception& e) {
         std::cerr << e.what() << '\n';
+        close_serial();
     }
-    // std::thread read_thread(&BSP::read_serial,this);
-    if (serial_started){
-        std::thread read_thread( [this] { read_serial(); } );
-#ifdef _WIN32
-        DuplicateHandle(GetCurrentProcess(), read_thread.native_handle(),
-                        GetCurrentProcess(), &serial_thread_handle,
-                        0, FALSE, DUPLICATE_SAME_ACCESS);
-#endif
-        read_thread.detach();
-    }
-    
     return serial_started;
 }
 
-// CancelSynchronousIo is used here instead of SetCommMask(0) because
-// SetCommMask(0) does not reliably wake WaitCommEvent on this Windows
-// configuration — the serial thread hangs during port close.
-// Only CancelSynchronousIo (cancelling the synchronous I/O on the serial
-// thread) consistently wakes WaitCommEvent. Tested on Win 10/11 with MSVC.
 void SerialManager::close_serial(){
-    std::lock_guard<std::mutex> lock(mtx);
+    // Never hold mtx while waiting: parse_buffer() may need it to finish.
     serial_started = false;
-    if (serial_port.is_open()) {
+    if (serial_thread.joinable()) {
 #ifdef _WIN32
-        if (serial_thread_handle) {
-            // CancelSynchronousIo(serial_thread_handle);
-            // WaitForSingleObject(serial_thread_handle, INFINITE);
-            // CloseHandle(serial_thread_handle);
-            // serial_thread_handle = NULL;
-            CancelSynchronousIo(serial_thread_handle);
-
-            DWORD wait_result =
-                WaitForSingleObject(serial_thread_handle, 500);
-
-            if (wait_result == WAIT_TIMEOUT) {
-                std::cerr << "Warning: serial thread did not exit within 1 second.\n";
-            }
-
-            CloseHandle(serial_thread_handle);
-            serial_thread_handle = NULL;
+        // Repeat cancellation to cover the race between checking the stop
+        // flag and entering a synchronous Windows I/O call.
+        HANDLE handle = serial_thread.native_handle();
+        unsigned waits = 0;
+        for (;;) {
+            CancelSynchronousIo(handle);
+            DWORD result = WaitForSingleObject(handle, 100);
+            if (result != WAIT_TIMEOUT) break;
+            if (++waits == 10)
+                std::cerr << "Warning: waiting for serial thread to stop.\n";
         }
 #endif
-        serial_port.close();
+        // Linux requires a finite poll timeout in the mahi-com patch.
+        serial_thread.join();
     }
+    if (serial_port.is_open()) serial_port.close();
+    serial_status = false;
 }
 
 void SerialManager::reset_read(){
@@ -226,91 +218,45 @@ void SerialManager::reset_read(){
     read_once = false;
 }
 
-// void SerialManager::read_serial(){
-//     static unsigned char message[packet_size];
-//     while(serial_started){
-// #ifdef _WIN32
-//     int result = -1;
-//     __try {
-//             result = serial_port.wait_for_event();
-//         } __except(EXCEPTION_EXECUTE_HANDLER) {
-//             break;
-//         }
-//         if (result < 0) break;
-// #else
-//         int result = serial_port.wait_for_event();
-//         if (result < 0) break;
-// #endif
-//         int BytesRead = 0;
-//         do{
-//             BytesRead = serial_port.receive_data(message, packet_size);
-//             if(BytesRead > 0 ){
-//                 parse_buffer(message, BytesRead);
-//                 cycles_waited = 0;
-//                 serial_status = true;
-//             }
-//             else{
-//                 if (++cycles_waited > cycle_timeout) serial_status = false;
-//             }
-//         } while (BytesRead > 0 && serial_started);
-//         if (serial_started) {
-//             glfwPostEmptyEvent();
-//         }
-//     }
-// }
-
-
 void SerialManager::read_serial(){
-    static unsigned char message[packet_size];
-    while(serial_started){
-#ifdef _WIN32
+    unsigned char message[packet_size];
+#ifndef _WIN32
+    auto last_receive = std::chrono::steady_clock::now();
+#endif
+    while (serial_started) {
         int result = -1;
+#ifdef _WIN32
         __try {
             result = serial_port.wait_for_event();
         }
         __except(EXCEPTION_EXECUTE_HANDLER) {
             break;
         }
-        if (result < 0)
-            break;
 #else
-        int result = serial_port.wait_for_event();
-        if (result < 0)
-            break;
+        result = serial_port.wait_for_event();
 #endif
-        int BytesRead = 0;
-        int read_count = 0;
-        do {
-            BytesRead =
-                serial_port.receive_data(
-                    message,
-                    packet_size
-                );
-            if (BytesRead > 0) {
-                parse_buffer(
-                    message,
-                    BytesRead
-                );
-                cycles_waited = 0;
-                serial_status = true;
-            }
-            else {
-                if (++cycles_waited > cycle_timeout)
-                    serial_status = false;
-            }
-            read_count++;
-        } while (
-            BytesRead > 0 &&
-            serial_started &&
-            read_count < 20
-        );
-        if (serial_started) {
-            glfwPostEmptyEvent();
+        if (!serial_started || result < 0) break;
+#ifndef _WIN32
+        if (result == 0) {
+            if (std::chrono::steady_clock::now() - last_receive >=
+                std::chrono::milliseconds(500)) serial_status = false;
+            continue;
         }
+#endif
+        for (int count = 0; count < 20 && serial_started; ++count) {
+            int bytes = serial_port.receive_data(message, packet_size);
+            if (bytes <= 0 || bytes > packet_size) break;
+            parse_buffer(message, bytes);
+            serial_status = true;
+#ifndef _WIN32
+            last_receive = std::chrono::steady_clock::now();
+#endif
+        }
+        if (serial_started) glfwPostEmptyEvent();
     }
+    serial_status = false;
+    serial_started = false;
 }
-
-
 
 void SerialManager::parse_buffer(unsigned char* buff, size_t buff_len){
     size_t seg_start = 0;
@@ -369,19 +315,21 @@ std::vector<float> SerialManager::parse_line(const std::string& line){
 }
 
 std::string SerialManager::get_port_name(BspPort port_num){
-#if defined(WIN32)
-    return "COM" + std::to_string(port_num + 1);
+#if defined(_WIN32)
+    return port_num >= 0 ? "COM" + std::to_string(port_num + 1) : "";
 #elif defined(__APPLE__)
     return port_num;
 #else
-    if (port_num >= 16 && port_num <= 21){
-        return "ttyUSB" + std::to_string(port_num - 16);
-    } 
-    else if (port_num >= 24 && port_num <= 25){
-        return "ttyACM" + std::to_string(port_num - 24);
-    }
+    if (port_num >= 0 && port_num <= 15) return "ttyS" + std::to_string(port_num);
+    if (port_num >= 16 && port_num <= 21) return "ttyUSB" + std::to_string(port_num - 16);
+    if (port_num >= 22 && port_num <= 23) return "ttyAMA" + std::to_string(port_num - 22);
+    if (port_num >= 24 && port_num <= 25) return "ttyACM" + std::to_string(port_num - 24);
+    if (port_num >= 26 && port_num <= 27) return "rfcomm" + std::to_string(port_num - 26);
+    if (port_num >= 28 && port_num <= 29) return "ircomm" + std::to_string(port_num - 28);
+    if (port_num >= 30 && port_num <= 33) return "cuau" + std::to_string(port_num - 30);
+    if (port_num >= 34 && port_num <= 37) return "cuaU" + std::to_string(port_num - 34);
+    return "";
 #endif
-
 }
 
 std::string SerialManager::get_port_display_name(BspPort port_num){

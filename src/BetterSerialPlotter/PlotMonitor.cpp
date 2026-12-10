@@ -6,16 +6,34 @@
 #include <Mahi/Util/Random.hpp>
 #include <Mahi/Util/Print.hpp>
 #include <thread>
+#ifdef BSP_ENABLE_MATLAB
 #include "MatlabEngine.hpp"
 #include "MatlabDataArray.hpp"
 
 #ifdef _WIN32
 #include <Windows.h>
 #endif
+#endif // BSP_ENABLE_MATLAB
 
 using namespace mahi::util;
 
 namespace bsp{
+
+#ifdef BSP_ENABLE_MATLAB
+namespace {
+void show_matlab_message(const char* message, const char* title, bool error)
+{
+#ifdef _WIN32
+    MessageBoxA(NULL, message, title,
+                MB_OK | (error ? MB_ICONERROR : MB_ICONINFORMATION));
+#else
+    std::cerr << title << (error ? " (error): " : ": ")
+              << message << '\n';
+#endif
+}
+} // namespace
+#endif
+
 
 PlotMonitor::PlotMonitor(BSP* gui_): 
     Widget(gui_)
@@ -103,6 +121,7 @@ void PlotMonitor::export_data(){
 }
 
 void PlotMonitor::plot_in_matlab(){
+#ifdef BSP_ENABLE_MATLAB
 
     // ------------------------------------------------------------
     // Look for an existing shared MATLAB session
@@ -113,23 +132,21 @@ void PlotMonitor::plot_in_matlab(){
         matlab_sessions = matlab::engine::findMATLAB();
     }
     catch (...) {
-        MessageBoxA(
-            NULL,
+        show_matlab_message(
             "Unable to communicate with MATLAB.",
             "Better Serial Plotter",
-            MB_OK | MB_ICONERROR
+            true
         );
         return;
     }
 
     if (matlab_sessions.empty()){
-        MessageBoxA(
-            NULL,
+        show_matlab_message(
             "MATLAB is not available.\n\n"
             "Start MATLAB and enter:\n\n"
             "matlab.engine.shareEngine",
             "Plot in Matlab",
-            MB_OK | MB_ICONINFORMATION
+            false
         );
         return;
     }
@@ -141,11 +158,10 @@ void PlotMonitor::plot_in_matlab(){
     size_t num_datas = all_data.size();
 
     if (num_datas == 0){
-        MessageBoxA(
-            NULL,
+        show_matlab_message(
             "There is no data to send to MATLAB.",
             "Plot in Matlab",
-            MB_OK | MB_ICONINFORMATION
+            false
         );
         return;
     }
@@ -253,13 +269,15 @@ void PlotMonitor::plot_in_matlab(){
 
     catch (const std::exception& e){
 
-        MessageBoxA(
-            NULL,
+        show_matlab_message(
             e.what(),
             "MATLAB Error",
-            MB_OK | MB_ICONERROR
+            true
         );
     }
+#else
+    std::cerr << "MATLAB support is not enabled in this build.\n";
+#endif
 }
 
 } // namespace bsp

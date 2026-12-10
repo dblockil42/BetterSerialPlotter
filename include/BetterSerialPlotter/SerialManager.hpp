@@ -5,6 +5,7 @@
 #include <Mahi/Com/SerialPort.hpp>
 #include <mutex>
 #include <atomic>
+#include <thread>
 #ifdef _WIN32
 #include <windows.h>
 #endif
@@ -49,6 +50,7 @@ public:
     SerialManager(BSP* gui_);
     /// default constructor for serialization
     SerialManager();
+    ~SerialManager();
     /// copy constructor. this importantly creates a default SerialPort, 
     /// and only copies over comport_num and baud_rate
     SerialManager(const SerialManager& serial_manager);
@@ -87,9 +89,7 @@ public:
 #endif
 
 private:
-#ifdef _WIN32
-    HANDLE serial_thread_handle = NULL;
-#endif
+    std::thread serial_thread;
     EditableCombo port_combo_;
     EditableCombo baud_combo_;
     // list of valid baudrates

@@ -1,6 +1,8 @@
 #include <BetterSerialPlotter/Utility.hpp>
 #include <Mahi/Gui.hpp>
 #include <iostream>
+#include <algorithm>
+#include <system_error>
 
 #if defined(WIN32)
 #include <Windows.h>
@@ -71,30 +73,58 @@ std::vector<int> get_serial_ports() //added function to find the present serial
     // to the difference between the number of the type of comport (i.e. ttyUSB1 is 1) in the comports array above
     // and the array where it exists.
 
-    static std::pair<std::string,int> usb_string("ttyUSB",16);
-    static std::pair<std::string,int> acm_string("ttyACM",24);
-    static std::pair<std::string,int> ama_string("ttyAMA",22);
-    static std::pair<std::string,int> rfcomm_string("rfcomm",26);
-    static std::pair<std::string,int> ircomm_string("ircomm",28);
-    static std::pair<std::string,int> cuau_string("cuau",30);
-    static std::pair<std::string,int> cuaU_string("cuaU",34);
+    // Each range must match the fixed port table in mahi-com.
+    struct SerialRange {
+        const char* prefix;
+        int offset;
+        int count;
+    };
 
-    static std::vector<std::pair<std::string,int>> serial_pairs = {usb_string, acm_string, ama_string, rfcomm_string, 
-                                                                    ircomm_string, cuau_string, cuaU_string};
+    static const SerialRange ranges[] = {
+        {"ttyS",    0, 16},
+        {"ttyUSB", 16,  6},
+        {"ttyAMA", 22,  2},
+        {"ttyACM", 24,  2},
+        {"rfcomm", 26,  2},
+        {"ircomm", 28,  2},
+        {"cuau",   30,  4},
+        {"cuaU",   34,  4}
+    };
 
     std::vector<int> port_nums;
 
-    std::string path = "/sys/class/tty";
-    for (const auto & serial_type : serial_pairs){
-        for (const auto & entry : fs::directory_iterator(path)){
-            if (entry.path().filename().generic_string().find(serial_type.first) != std::string::npos) {
-                std::string fp = entry.path().filename().generic_string();
-                fp.erase(fp.begin(),fp.begin()+serial_type.first.length());
-                port_nums.push_back(std::stoi(fp)+serial_type.second); // see SerialPort.hpp in mahi-com for enum which makes this + 16
+    std::error_code ec;
+    fs::directory_iterator it("/sys/class/tty", ec), end;
+    for (; !ec && it != end; it.increment(ec)) {
+        const std::string name = it->path().filename().string();
+
+        for (const auto& range : ranges) {
+            const std::string prefix = range.prefix;
+            if (name.compare(0, prefix.size(), prefix) != 0)
+                continue;
+
+            const std::string suffix = name.substr(prefix.size());
+            if (suffix.empty() ||
+                suffix.find_first_not_of("0123456789") != std::string::npos)
+                continue;
+
+            try {
+                const int index = std::stoi(suffix);
+                if (index < range.count) {
+                    std::error_code device_ec;
+                    if (fs::exists(fs::path("/dev") / name, device_ec))
+                        port_nums.push_back(range.offset + index);
+                }
+            } catch (const std::exception&) {
+                // Ignore unsupported or invalid device numbers.
             }
         }
     }
-        
+
+    std::sort(port_nums.begin(), port_nums.end());
+    port_nums.erase(std::unique(port_nums.begin(), port_nums.end()),
+                    port_nums.end());
+
     return port_nums;
 }
 #endif
