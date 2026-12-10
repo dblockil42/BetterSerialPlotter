@@ -53,8 +53,53 @@ endif()
 include(FetchContent)
 
 # MAHI GUI
-FetchContent_Declare(mahi-gui GIT_REPOSITORY https://github.com/mahilab/mahi-gui.git)
-FetchContent_MakeAvailable(mahi-gui)
+# MAHI GUI
+FetchContent_Declare(mahi-gui
+    GIT_REPOSITORY https://github.com/mahilab/mahi-gui.git)
+
+FetchContent_GetProperties(mahi-gui)
+
+if(NOT mahi-gui_POPULATED)
+
+    FetchContent_Populate(mahi-gui)
+
+    # Check if the patch has already been applied
+    execute_process(
+        COMMAND git apply --reverse --check
+            "${CMAKE_SOURCE_DIR}/patches/mahi-gui-cstdint.patch"
+        WORKING_DIRECTORY ${mahi-gui_SOURCE_DIR}
+        RESULT_VARIABLE _gui_patch_applied
+        OUTPUT_QUIET
+        ERROR_QUIET
+    )
+
+    if(_gui_patch_applied EQUAL 0)
+
+        message(STATUS "mahi-gui cstdint patch already applied")
+
+    else()
+
+        execute_process(
+            COMMAND git apply
+                "${CMAKE_SOURCE_DIR}/patches/mahi-gui-cstdint.patch"
+            WORKING_DIRECTORY ${mahi-gui_SOURCE_DIR}
+            RESULT_VARIABLE _gui_patch_result
+        )
+
+        if(NOT _gui_patch_result EQUAL 0)
+            message(FATAL_ERROR "Unable to apply mahi-gui cstdint patch")
+        endif()
+
+        message(STATUS "mahi-gui cstdint patch applied successfully")
+
+    endif()
+
+    add_subdirectory(
+        ${mahi-gui_SOURCE_DIR}
+        ${mahi-gui_BINARY_DIR}
+    )
+
+endif()
 
 # MAHI COM
 FetchContent_Declare(mahi-com 
