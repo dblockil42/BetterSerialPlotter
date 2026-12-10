@@ -77,17 +77,21 @@ void BSP::update(){
         return;
     }
 
-    if (glfwGetWindowAttrib(m_window, GLFW_FOCUSED)) {
-        set_vsync(true);
-    } else {
-        set_frame_limit(mahi::util::hertz(0));
-        if (has_recent_data())
-            glfwWaitEventsTimeout(1.0 / 60.0);
-        else
-            glfwWaitEventsTimeout(0.5);
+    //set_vsync(true);
+    //set_frame_limit(mahi::util::hertz(40));
+
+    set_vsync(true);
+
+    if (acquisition_active ||
+        glfwGetWindowAttrib(m_window, GLFW_FOCUSED)) {
+        set_frame_limit(mahi::util::hertz(40));
+    }
+    else {
+        set_frame_limit(mahi::util::hertz(10));
     }
 
-constexpr ImGuiWindowFlags padding_flag = ImGuiWindowFlags_AlwaysUseWindowPadding | ImGuiWindowFlags_NoTitleBar;
+
+    constexpr ImGuiWindowFlags padding_flag = ImGuiWindowFlags_AlwaysUseWindowPadding | ImGuiWindowFlags_NoTitleBar;
     auto w_size = get_window_size();
     ImGui::BeginFixed("Better Serial Plotter", {0,0}, {w_size.x, w_size.y}, padding_flag);
 
